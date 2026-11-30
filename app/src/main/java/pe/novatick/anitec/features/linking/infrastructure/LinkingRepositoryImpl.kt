@@ -72,7 +72,7 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   val draft = input.draft
   val maxDate = clinicalDateLimit()
   if (!careInputValid(input, maxDate) || !draft.isValid(maxDate)) throw AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR")
-  if (!draft.isEmpty && !clinicalWritesEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  if ((!draft.isEmpty || input.visitId != null) && !clinicalWritesEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
   animal(farmerId, input.animalId)
   checkClinicalIdentity(me)
   val treatments = draft.treatments.map { TreatmentRequest(it.name!!.trim(), it.description.trim(), it.date) }
@@ -83,6 +83,7 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
    input.animalId, input.title, input.description, input.date,
    treatments.takeIf(List<*>::isNotEmpty), vaccines.takeIf(List<*>::isNotEmpty),
    draft.careItems.map { CareItemRequest(it.trim()) }.takeIf(List<*>::isNotEmpty),
+   visitId = input.visitId?.let(::id),
   )
   val result = basicCare(requests.execute { expected(api.createCare(it, request), 201) }, includeClinical = !draft.isEmpty)
   checkClinicalIdentity(me)
@@ -124,6 +125,26 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   id(dto.authorId), dto.authorName?.takeIf(String::isNotBlank), date(dto.createdAt),
   CareItemSource.entries.firstOrNull { it.name == dto.source } ?: invalid(),
  )
+
+ override val recentCareEnabled: Boolean get() = clinicalWritesEnabled
+
+ override suspend fun recentCare(page: Int, size: Int): RecentCarePage = mapped {
+  val me = role(Role.GANADERO)
+  if (!recentCareEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  val response = requests.execute { expected(api.recentCare(it, page, size)) }
+  checkClinicalIdentity(me)
+  val rows = response.content ?: invalid()
+  val hasNext = response.hasNext ?: invalid()
+  if (response.page != page || response.size != size || rows.size > size || (hasNext && rows.size != size)) invalid()
+  val entries = rows.map {
+   id(it.veterinarianId)
+   date(it.careCreatedAt)
+   RecentCare(id(it.animalId), it.animalName,
+    CareSummary(id(it.attentionId), text(it.title), text(it.vetName), civilDate(it.attentionDate), text(it.summary)))
+  }
+  if (entries.distinctBy { it.summary.id }.size != entries.size) invalid()
+  RecentCarePage(entries, hasNext)
+ }
 
  private fun checkClinicalIdentity(me: Profile) {
   val current = profile()

@@ -31,10 +31,16 @@ import pe.novatick.anitec.features.linking.presentation.*
     DisposableEffect(linkingVm){linkingVm?.refresh();onDispose {linkingVm?.close()}}
     val visits=remember(linking,profile.id){linking?.let{FarmerVisitsViewModel(it,profile.role)}}
     val care=remember(linking,profile.id){linking?.let{BasicCareViewModel(it,profile.role)}}
+    val recent = remember(linking,profile.id) { linking?.takeIf { it.recentCareEnabled }?.let { RecentCareViewModel(it) } }
+    DisposableEffect(recent) { onDispose { recent?.close() } }
     DisposableEffect(care){onDispose{care?.close()}}
     DisposableEffect(visits){onDispose{visits?.close()}}
     val nav=rememberNavController();val entry by nav.currentBackStackEntryAsState()
     val selectVisit:(pe.novatick.anitec.features.linking.domain.FarmerVisit)->Unit={nav.navigate("farmer_visit/${it.visit.id}")}
+    val openRecent: (pe.novatick.anitec.features.linking.domain.RecentCare) -> Unit = {
+        vm.readAnimal(it.animalId)
+        nav.navigate("care/" + it.animalId + "/" + it.summary.id)
+    }
     val tab=when(entry?.destination?.route) { "cattle","animal_register","animal/{id}","animal/{id}/edit","animal/{id}/observations","animal/{id}/observation/new","care_history/{animal}","care/{animal}/{id}","care_items/{animal}/{id}"->RancherTab.CATTLE;"profile"->RancherTab.PROFILE;"vets","invite_vet"->RancherTab.VETS;else->RancherTab.HOME }
     val obs by vm.observations.uiState.collectAsState();val state by vm.uiState.collectAsState();val type=MaterialTheme.typography
     val labels=mapOf(RancherTab.HOME to stringResource(R.string.ls_tab_home),RancherTab.CATTLE to stringResource(R.string.ls_tab_cattle),
@@ -49,7 +55,9 @@ import pe.novatick.anitec.features.linking.presentation.*
                 onNavigateToRegisterAnimal={},onNavigateToInviteVets={nav.navigate("invite_vet")},onNavigateToVisits={},onNavigateToVisitDetail={},onNavigateToIndicationDetail={},
                 profileName=profile.name,profileInitials=livestockInitials(profile.name,profile.lastName),
                 livestockContent={ LivestockHomeSummary(state.capacity,onInvite={nav.navigate("invite_vet")},onRegister={vm.beginAnimal();nav.navigate("animal_register")},onRetry=vm::refreshFoundation,
-                    visitsContent=visits?.let{model->{ FarmerUpcomingHome(model,{nav.navigate("farmer_visits")},selectVisit) }}) {nav.navigate("cattle")} }) }
+                    visitsContent=visits?.let{model->{ FarmerUpcomingHome(model,{nav.navigate("farmer_visits")},selectVisit) }},
+                    recentContent=recent?.let{model->{ RecentCareHome(model,{model.refresh();nav.navigate("recent_care")},openRecent) }}) {nav.navigate("cattle")} }) }
+            composable("recent_care") { recent?.let { RecentCareScreen(it,{nav.popBackStack()},openRecent) } }
             composable("farmer_visits"){visits?.let{FarmerUpcomingScreen(it,{nav.popBackStack()},selectVisit)}}
             composable("farmer_visit/{id}"){route->visits?.let{FarmerVisitDetailScreen(it,route.arguments?.getString("id").orEmpty()){nav.popBackStack()}}}
             composable("cattle") {LivestockInventoryScreen(state,vm,onRegister={vm.beginAnimal();nav.navigate("animal_register")},onAnimal={nav.navigate("animal/$it")})}
@@ -115,7 +123,7 @@ import pe.novatick.anitec.features.linking.presentation.*
     }
     if(showError && value.failed) LsNotice(stringResource(if(value.stale) R.string.ls_stale else R.string.ls_error),true)
 }
-@Composable internal fun LivestockHomeSummary(value: ReadState<Capacity>,onRetry: ()->Unit={},onRegister: ()->Unit={},onInvite: ()->Unit={},visitsContent:(@Composable ()->Unit)?=null,onInventory: ()->Unit) {
+@Composable internal fun LivestockHomeSummary(value: ReadState<Capacity>,onRetry: ()->Unit={},onRegister: ()->Unit={},onInvite: ()->Unit={},visitsContent:(@Composable ()->Unit)?=null,recentContent:(@Composable ()->Unit)?=null,onInventory: ()->Unit) {
     value.value?.let { capacity ->
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Metric(capacity.activeAnimals,stringResource(R.string.ls_metric_active),R.drawable.ic_cow,Modifier.weight(1f).testTag("home_inventory_active"),onInventory)
@@ -127,7 +135,7 @@ import pe.novatick.anitec.features.linking.presentation.*
         LsNotice(stringResource(R.string.ls_partial_error),true)
         LsReadIssue(stringResource(R.string.ls_capacity_error),value.stale,onRetry)
     }
-    LivestockHomeSections(onRegister,onInvite,visitsContent)
+    LivestockHomeSections(onRegister,onInvite,visitsContent,recentContent)
 
 }
 @Composable private fun Metric(value: Long,label: String,icon: Int,modifier: Modifier,onClick: ()->Unit) {

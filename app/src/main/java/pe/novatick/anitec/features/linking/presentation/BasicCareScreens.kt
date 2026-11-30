@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.AuthProblem
+import pe.novatick.anitec.features.linking.domain.HomeVisit
 import pe.novatick.anitec.features.livestock.domain.*
 import pe.novatick.anitec.features.livestock.presentation.*
 import pe.novatick.anitec.ui.theme.*
@@ -51,19 +52,22 @@ fun BasicCareForm(
  animalContext: AnimalDetail? = null,
  back: () -> Unit,
  reconcile: ((String, String) -> Unit)? = null,
+ visit: HomeVisit? = null,
+ confirmed: ((BasicCare) -> Unit)? = null,
  saved: (String, String) -> Unit,
 ) {
  val s by vm.state.collectAsState()
  val choices by vm.selection.collectAsState()
  val selectTarget = farmer.isEmpty() && animal.isEmpty()
- LaunchedEffect(farmer, animal) { vm.begin(farmer, animal) }
+ LaunchedEffect(farmer, animal, visit?.id) { vm.begin(farmer, animal, visit) }
  LaunchedEffect(s.saved) {
   s.saved?.let { result ->
    vm.consumeSaved()
-   saved(s.farmerId, result.animalId)
+   if (confirmed != null) confirmed(result) else saved(s.farmerId, result.animalId)
   }
  }
- val locked = s.busy || s.uncertain
+ val duplicate = s.error?.code == "ATTENTION_ALREADY_EXISTS"
+ val locked = s.busy || s.uncertain || duplicate
  val maxDate = vm.maxDate()
  val errors = if (s.attempted) careFormErrors(s, maxDate) else emptyMap()
  val firstInvalid = errors.keys.firstOrNull()
@@ -123,6 +127,7 @@ fun BasicCareForm(
     LsAction(stringResource(R.string.lk_reload), { vm.chooseFarmer(s.farmerId) }, enabled = !locked)
    }
   } else {
+   visit?.let { LsNotice(it.farmer) }
    animalContext?.let { info ->
     val name = info.name?.takeIf(String::isNotBlank)
     val nameAndCode = if (name == null) info.code else stringResource(R.string.care_byline, name, info.code)
@@ -153,6 +158,7 @@ fun BasicCareForm(
     val message = when {
      error.problem == AuthProblem.RELOGIN || error.problem == AuthProblem.UNAUTHORIZED -> stringResource(R.string.lk_session)
      error.problem == AuthProblem.NETWORK -> stringResource(R.string.care_save_network)
+     duplicate -> stringResource(R.string.cl_visit_duplicate)
      error.code == "INVALID_DATE" -> stringResource(R.string.care_server_date)
      error.status == 400 -> stringResource(R.string.care_server_validation)
      s.uncertain -> null
@@ -346,7 +352,7 @@ internal fun MedicalHistoryScreen(
 }
 
 @Composable
-private fun HistoryCard(row: CareSummary, tag: String = "care_history_" + row.id, onClick: () -> Unit) {
+internal fun HistoryCard(row: CareSummary, tag: String = "care_history_" + row.id, animalName: String? = null, onClick: () -> Unit) {
  Surface(
   onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag),
   shape = RoundedCornerShape(15.dp), color = Color.White, border = BorderStroke(1.dp, LivestockVisuals.Border),
@@ -355,8 +361,15 @@ private fun HistoryCard(row: CareSummary, tag: String = "care_history_" + row.id
    Modifier.height(IntrinsicSize.Min).padding(horizontal = 13.dp, vertical = 12.dp),
    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-   Box(Modifier.width(4.dp).fillMaxHeight().background(PrimaryGreenAccent, RoundedCornerShape(4.dp)))
+   if (animalName != null) {
+    Box(Modifier.size(34.dp).background(Color(0xFFFFF3DC), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+     Icon(painterResource(R.drawable.ls_document_official), null, Modifier.size(18.dp), tint = Color(0xFFB27300))
+    }
+   } else {
+    Box(Modifier.width(4.dp).fillMaxHeight().background(PrimaryGreenAccent, RoundedCornerShape(4.dp)))
+   }
    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    animalName?.takeIf(String::isNotBlank)?.let { LsText(it, size = 11, bold = true, color = PrimaryGreen) }
     LsText(row.title, size = 12, bold = true)
     val date = careDateLabel(row.date, LocalConfiguration.current.locales[0])
     LsText(stringResource(R.string.care_byline, date, row.vetName), size = 10, color = NeutralSlate)

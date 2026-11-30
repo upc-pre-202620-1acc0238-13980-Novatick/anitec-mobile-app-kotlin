@@ -89,6 +89,7 @@ internal val careSummaryOrder = compareByDescending<CareSummary> { it.date }.the
 data class NewBasicCare(
  val animalId: String, val title: String, val description: String, val date: String,
  val draft: ClinicalDraft = ClinicalDraft(),
+ val visitId: String? = null,
 )
 fun careDateLabel(value:String,locale:Locale):String {
  val zone=TimeZone.getTimeZone("UTC")

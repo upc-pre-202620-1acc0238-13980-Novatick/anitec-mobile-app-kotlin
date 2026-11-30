@@ -31,6 +31,12 @@ class VisitsViewModel(private val repo:LinkingRepository,private val role:Role,d
    it.copy(detail=result.value?.firstOrNull{v->v.id==id},detailLoading=false,detailError=result.error ?: if(result.value?.none{v->v.id==id}==true)AuthFailure(AuthProblem.SERVER,404) else null)
   }}
  }
+ fun careRecorded(visit: HomeVisit) {
+  if (!allowed()) return
+  mutable.update { it.copy(revision = it.revision + 1) }
+  load(state.value.day)
+  loadDetail(visit.id, VisitDay.current(visit.time))
+ }
  fun begin(owner:String?=null,animal:String?=null){if(!allowed() || state.value.form.busy || state.value.form.uncertain)return
   val ticket=++formTicket;animalTicket++;mutable.update{it.copy(form=VisitFormState(owner=owner,animal=animal,fixed=owner!=null && animal!=null,farmers=LinkRead(loading=true)))}
   scope.launch{val result=read{repo.farmers()};ensureActive();if(ticket==formTicket){mutable.update{it.copy(form=it.form.copy(farmers=result))};if(owner!=null)chooseOwner(owner,animal)}}

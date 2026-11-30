@@ -23,7 +23,7 @@ import pe.novatick.anitec.ui.theme.*
 }
 
 /** Clinical data is not integrated in 3A. These neutral placeholders make no empty-list claim. */
-@Composable internal fun LivestockHomeSections(onRegister: ()->Unit={},onInvite: ()->Unit={},visitsContent:(@Composable ()->Unit)?=null) {
+@Composable internal fun LivestockHomeSections(onRegister: ()->Unit={},onInvite: ()->Unit={},visitsContent:(@Composable ()->Unit)?=null,recentContent:(@Composable ()->Unit)?=null) {
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
         LsText(stringResource(R.string.ls_quick_actions),bold=true)
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -38,7 +38,7 @@ import pe.novatick.anitec.ui.theme.*
         }
         ClinicalPlaceholder(R.drawable.ic_calendar,stringResource(R.string.ls_visits_neutral))
     }
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    if(recentContent!=null)recentContent() else Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
         LsText(stringResource(R.string.ls_recent_indications),bold=true)
         ClinicalPlaceholder(R.drawable.ls_document_official,stringResource(R.string.ls_indications_neutral))
     }

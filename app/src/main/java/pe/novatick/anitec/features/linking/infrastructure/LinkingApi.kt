@@ -15,6 +15,8 @@ import retrofit2.http.*
 @Keep data class InviteRequest(val vetEmail: String)
 @Keep data class RespondRequest(val action: String)
 interface LinkingApi {
+ @GET("attentions/recent-care")
+ suspend fun recentCare(@Header("Authorization") jwt: String, @Query("page") page: Int, @Query("size") size: Int): Response<Envelope<RecentCarePageDto>>
  @POST("attentions") suspend fun createCare(@Header("Authorization") jwt:String,@Body request:BasicCareRequest):Response<Envelope<BasicCareDto>>
  @GET("animals/{animalId}/medical-history")
  suspend fun medicalHistory(@Header("Authorization") jwt: String, @Path("animalId") animalId: String): Response<Envelope<List<BasicCareDto>>>
@@ -34,11 +36,17 @@ interface LinkingApi {
  @GET("vet-links/capacity") suspend fun capacity(@Header("Authorization") jwt: String): Response<Envelope<CapacityDto>>
  @DELETE("vet-links/{id}") suspend fun revoke(@Header("Authorization") jwt: String,@Path("id") id: String): Response<Envelope<RevokeDto>>
 }
+@Keep data class RecentCarePageDto(val content: List<RecentCareDto>?, val page: Int?, val size: Int?, val hasNext: Boolean?)
+@Keep data class RecentCareDto(
+ val attentionId: String?, val animalId: String?, val animalName: String?, val veterinarianId: String?,
+ val vetName: String?, val title: String?, val attentionDate: String?, val careCreatedAt: String?, val summary: String?,
+)
 @Keep data class BasicCareRequest(
  val animalId: String, val title: String, val description: String, val attentionDate: String,
  val treatments: List<TreatmentRequest>? = null,
  val vaccinations: List<VaccinationRequest>? = null,
  val careItems: List<CareItemRequest>? = null,
+ val visitId: String? = null,
 )
 @Keep data class TreatmentRequest(val name: String, val description: String, val appliedDate: String)
 @Keep data class VaccinationRequest(val name: String, val appliedDate: String, val observations: String?)

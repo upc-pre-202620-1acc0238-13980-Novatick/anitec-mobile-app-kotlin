@@ -96,17 +96,21 @@ private fun shiftDay(day:VisitDay,amount:Int):VisitDay=Calendar.getInstance().ap
   }
  }
 }
-@Composable fun VisitDetailScreen(vm:VisitsViewModel,id:String,at:Long,vetName:String,back:()->Unit){
+@Composable fun VisitDetailScreen(
+ vm: VisitsViewModel, id: String, at: Long, vetName: String,
+ registerCare: ((HomeVisit) -> Unit)? = null, back: () -> Unit,
+) {
  val s by vm.state.collectAsState();LaunchedEffect(id,at){vm.loadDetail(id,VisitDay.current(at))}
  AnimalPage(stringResource(R.string.vis_detail),back,subtitle=s.detail?.reason,titleSize=20){
   if(s.detailLoading)LsLoading(stringResource(R.string.lk_loading))
   s.detailError?.let{VisitReadError(it);LsAction(stringResource(R.string.lk_reload),{vm.loadDetail(id,VisitDay.current(at))})}
-  s.detail?.let{item->
+  s.detail?.takeIf { it.id == id }?.let{item->
    VisitDetailInformation(item,vetName)
-   Button({},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=false,shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(disabledContainerColor=PrimaryGreenAccent,disabledContentColor=Color.White)){
+   val canRegister = registerCare != null && item.status == "PROGRAMADA" && item.animalId != null && item.farmerId != null
+   if (item.status == "PROGRAMADA") Button({ registerCare?.invoke(item) },Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=canRegister,shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(disabledContainerColor=PrimaryGreenAccent,disabledContentColor=Color.White)){
     Icon(painterResource(R.drawable.link_attention_official),null,Modifier.size(20.dp),tint=Color.White);Spacer(Modifier.width(8.dp));LsText(stringResource(R.string.lk_record_care),size=12,bold=true,color=Color.White)
    }
-   LsText(stringResource(R.string.lk_action_soon),size=10,color=NeutralSlate)
+   if (item.status == "PROGRAMADA" && !canRegister) LsText(stringResource(R.string.lk_action_soon),size=10,color=NeutralSlate)
   }
  }
 }
