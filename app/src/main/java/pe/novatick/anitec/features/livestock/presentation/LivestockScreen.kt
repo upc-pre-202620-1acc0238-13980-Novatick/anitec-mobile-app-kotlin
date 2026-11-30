@@ -35,7 +35,7 @@ import pe.novatick.anitec.features.linking.presentation.*
     DisposableEffect(visits){onDispose{visits?.close()}}
     val nav=rememberNavController();val entry by nav.currentBackStackEntryAsState()
     val selectVisit:(pe.novatick.anitec.features.linking.domain.FarmerVisit)->Unit={nav.navigate("farmer_visit/${it.visit.id}")}
-    val tab=when(entry?.destination?.route) { "cattle","animal_register","animal/{id}","animal/{id}/edit","animal/{id}/observations","animal/{id}/observation/new","care_history/{animal}","care/{animal}/{id}"->RancherTab.CATTLE;"profile"->RancherTab.PROFILE;"vets","invite_vet"->RancherTab.VETS;else->RancherTab.HOME }
+    val tab=when(entry?.destination?.route) { "cattle","animal_register","animal/{id}","animal/{id}/edit","animal/{id}/observations","animal/{id}/observation/new","care_history/{animal}","care/{animal}/{id}","care_items/{animal}/{id}"->RancherTab.CATTLE;"profile"->RancherTab.PROFILE;"vets","invite_vet"->RancherTab.VETS;else->RancherTab.HOME }
     val obs by vm.observations.uiState.collectAsState();val state by vm.uiState.collectAsState();val type=MaterialTheme.typography
     val labels=mapOf(RancherTab.HOME to stringResource(R.string.ls_tab_home),RancherTab.CATTLE to stringResource(R.string.ls_tab_cattle),
         RancherTab.VETS to stringResource(R.string.ls_tab_vets),RancherTab.PROFILE to stringResource(R.string.ls_tab_profile))
@@ -72,7 +72,22 @@ import pe.novatick.anitec.features.linking.presentation.*
                     }
                 }
             }
-            composable("care/{animal}/{id}"){entry->care?.let{BasicCareDetail(it,entry.arguments?.getString("animal").orEmpty(),entry.arguments?.getString("id").orEmpty(),state.animalDetail.value){nav.popBackStack()}}}
+            composable("care/{animal}/{id}") { entry ->
+                if (care != null) {
+                    val animal = entry.arguments?.getString("animal").orEmpty()
+                    val id = entry.arguments?.getString("id").orEmpty()
+                    BasicCareDetail(care, animal, id, state.animalDetail.value, { nav.navigate("care_items/$animal/$it") }) {
+                        nav.popBackStack()
+                    }
+                }
+            }
+            composable("care_items/{animal}/{id}") { entry ->
+                if (care != null) {
+                    val animal = entry.arguments?.getString("animal").orEmpty()
+                    val id = entry.arguments?.getString("id").orEmpty()
+                    CareItemsScreen(care, animal, id, state.animalDetail.value) { nav.popBackStack() }
+                }
+            }
             composable("animal/{id}/edit") {back -> val id=back.arguments?.getString("id").orEmpty()
                 LaunchedEffect(id) {if(state.animalDetailId!=id) vm.readAnimal(id);vm.refreshFoundation()}
                 AnimalEditScreen(state,vm,{vm.consumeMutation();nav.popBackStack()}) {vm.consumeMutation();nav.popBackStack()}

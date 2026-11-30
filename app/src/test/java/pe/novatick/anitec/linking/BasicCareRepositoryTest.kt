@@ -16,9 +16,26 @@ import retrofit2.converter.gson.GsonConverterFactory
 class BasicCareRepositoryTest {
  private val server=MockWebServer();private var role=Role.VETERINARIO;private var afterResponse:()->Unit={}
  private val owner="10000000-0000-4000-8000-000000000001";private val vet="20000000-0000-4000-8000-000000000001";private val animal="60000000-0000-4000-8000-000000000001";private val farm="50000000-0000-4000-8000-000000000001";private val care="90000000-0000-4000-8000-000000000001"
- private lateinit var repo:LinkingRepositoryImpl
+ private lateinit var repo: LinkingRepositoryImpl
+ private lateinit var labRepo: LinkingRepositoryImpl
  private val input get()=NewBasicCare(animal," Control ","Description","2020-02-29")
- @Before fun setup(){server.start();val retrofit=Retrofit.Builder().baseUrl(server.url("/api/v1/")).buildConverter().build();val auth=object:AuthorizedRequests{override suspend fun <T> execute(request:suspend(String)->Response<Envelope<T>>):T{val r=request("Bearer synthetic");afterResponse();if(!r.isSuccessful)throw AuthFailure(AuthProblem.SERVER,r.code());return r.body()!!.data!!}};repo=LinkingRepositoryImpl(retrofit.create(LinkingApi::class.java),auth,retrofit.create(LivestockApi::class.java)){Profile(if(role==Role.GANADERO)owner else vet,"qa@example.invalid","QA","User",role)}}
+ @Before fun setup() {
+  server.start()
+  val retrofit = Retrofit.Builder().baseUrl(server.url("/api/v1/")).buildConverter().build()
+  val auth = object : AuthorizedRequests {
+   override suspend fun <T> execute(request: suspend (String) -> Response<Envelope<T>>): T {
+    val response = request("Bearer synthetic")
+    afterResponse()
+    if (!response.isSuccessful) throw AuthFailure(AuthProblem.SERVER, response.code())
+    return response.body()!!.data!!
+   }
+  }
+  fun repository(writesEnabled: Boolean) = LinkingRepositoryImpl(
+   retrofit.create(LinkingApi::class.java), auth, retrofit.create(LivestockApi::class.java), writesEnabled,
+  ) { Profile(if (role == Role.GANADERO) owner else vet, "qa@example.invalid", "QA", "User", role) }
+  repo = repository(false)
+  labRepo = repository(true)
+ }
  private fun Retrofit.Builder.buildConverter()=addConverterFactory(GsonConverterFactory.create())
  @After fun stop(){server.shutdown()}
  private fun reply(data:String,code:Int=200){server.enqueue(MockResponse().setResponseCode(code).setHeader("Content-Type","application/json").setBody("""{"success":true,"data":$data}"""))}
@@ -142,4 +159,82 @@ class BasicCareRepositoryTest {
   assertTrue(result.recentCare!!.isEmpty())
   assertEquals("Farm",result.farmName)
  }
+ private val draft = ClinicalDraft(
+  treatments = listOf(CareTreatment("Clean wound", "2020-02-29", "Cleaning"), CareTreatment("Protect", "2020-02-29", "Bandage")),
+  vaccinations = listOf(CareVaccination("A", "2020-02-29", "Dose verified"), CareVaccination("B", "2020-02-29")),
+  careItems = listOf("Monitor hydration", "Check appetite"),
+ )
+
+ @Test fun onePostIncludesEveryEmbeddedComponentAndKeepsVaccineNotesOptional() = runBlocking {
+  scope()
+  reply(detail().dropLast(1) + ""","version":0,"treatments":[{"name":"Bandage","description":"Protect","date":"2020-02-29"},{"name":"Cleaning","description":"Clean wound","date":"2020-02-29"}],"vaccinations":[{"name":"A","date":"2020-02-29","observations":"Dose verified"},{"name":"B","date":"2020-02-29"}]}""", 201)
+  val created = labRepo.createCare(owner, input.copy(draft = draft))
+  assertEquals(setOf("Cleaning", "Bandage"), created.treatments.map { it.name }.toSet())
+  assertEquals("Dose verified", created.vaccinations.first().observations)
+  repeat(2) { assertEquals("GET", server.takeRequest().method) }
+  val post = server.takeRequest()
+  assertEquals("/api/v1/attentions", post.path)
+  assertEquals("POST", post.method)
+  val json = com.google.gson.JsonParser.parseString(post.body.readUtf8()).asJsonObject
+  assertEquals(2, json.getAsJsonArray("treatments").size())
+  assertEquals("2020-02-29", json.getAsJsonArray("treatments")[0].asJsonObject["appliedDate"].asString)
+  val vaccines = json.getAsJsonArray("vaccinations")
+  assertEquals("Dose verified", vaccines[0].asJsonObject["observations"].asString)
+  assertFalse(vaccines[1].asJsonObject.has("observations"))
+  assertEquals(draft.careItems, json.getAsJsonArray("careItems").map { it.asJsonObject["content"].asString })
+  assertEquals(3, server.requestCount)
+ }
+
+ @Test fun stagingNeverDropsComponentsOrSendsAnExtendedPost() = runBlocking {
+  val failure = runCatching { repo.createCare(owner, input.copy(draft = draft)) }.exceptionOrNull()
+  assertEquals(403, (failure as AuthFailure).status)
+  assertEquals(0, server.requestCount)
+ }
+
+ @Test fun anExpandedPostWithALegacyResponseIsUnconfirmedAndNeverRetried() = runBlocking {
+  scope()
+  reply(detail(), 201)
+  val failure = runCatching { labRepo.createCare(owner, input.copy(draft = draft)) }.exceptionOrNull()
+  assertEquals(AuthProblem.INVALID_RESPONSE, (failure as AuthFailure).problem)
+  assertEquals(3, server.requestCount)
+ }
+
+ @Test fun careItemsKeepLegacyAndIndependentEntriesAndRejectForeignData() = runBlocking {
+  role = Role.GANADERO
+  val legacy = careItem(care, "LEGACY")
+  val item = careItem(animal, "INDEPENDENT")
+  reply("[$legacy,$item]")
+  assertEquals(listOf(CareItemSource.LEGACY, CareItemSource.INDEPENDENT), labRepo.careItems(care).map { it.source })
+  assertEquals("/api/v1/attentions/$care/care-items", server.takeRequest().path)
+  reply("[$item,$item]")
+  val duplicate = runCatching { labRepo.careItems(care) }.exceptionOrNull()
+  assertEquals(AuthProblem.INVALID_RESPONSE, (duplicate as AuthFailure).problem)
+  reply("["+legacy.replace(care, farm)+"]")
+  val foreign = runCatching { labRepo.careItems(care) }.exceptionOrNull()
+  assertEquals(AuthProblem.INVALID_RESPONSE, (foreign as AuthFailure).problem)
+  val denied = runCatching { labRepo.addCareItem(care, animal, "Monitor") }.exceptionOrNull()
+  assertEquals(403, (denied as AuthFailure).status)
+  assertEquals(3, server.requestCount)
+ }
+
+ @Test fun authorCanAppendOneCareItemButAnotherVeterinarianCannotPost() = runBlocking {
+  val current = detail().dropLast(1) + ",\"version\":0}"
+  reply(current.replace(vet, owner))
+  val forbidden = runCatching { labRepo.addCareItem(care, animal, "Monitor") }.exceptionOrNull()
+  assertEquals(403, (forbidden as AuthFailure).status)
+  assertEquals(1, server.requestCount)
+  assertEquals("GET", server.takeRequest().method)
+  reply(current)
+  reply(careItem(animal, "INDEPENDENT"), 201)
+  assertEquals("Monitor", labRepo.addCareItem(care, animal, " Monitor ").content)
+  assertEquals("GET", server.takeRequest().method)
+  val request = server.takeRequest()
+  assertEquals("POST", request.method)
+  assertEquals("/api/v1/attentions/$care/care-items", request.path)
+  assertEquals("""{"content":"Monitor"}""", request.body.readUtf8())
+ }
+
+ private fun careItem(id: String, source: String) =
+  """{"id":"$id","attentionId":"$care","authorId":"$vet","authorName":"QA Vet","content":"Monitor","createdAt":"2020-02-29T16:00:00.123Z","source":"$source"}"""
+
 }

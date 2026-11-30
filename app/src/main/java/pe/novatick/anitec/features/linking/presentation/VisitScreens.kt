@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -25,6 +26,9 @@ import androidx.compose.ui.window.*
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.*
+import pe.novatick.anitec.features.livestock.domain.careDateLabel
+import pe.novatick.anitec.features.livestock.domain.civilDateAt
+import pe.novatick.anitec.features.livestock.domain.validCareDate
 import pe.novatick.anitec.features.livestock.presentation.*
 import pe.novatick.anitec.ui.components.CattleHeaderShape
 import pe.novatick.anitec.ui.theme.*
@@ -196,14 +200,17 @@ private fun shiftDay(day:VisitDay,amount:Int):VisitDay=Calendar.getInstance().ap
   }
  }
 }
-@Composable private fun VisitOverlay(title:String,dismiss:()->Unit,locked:Boolean=false,actions:@Composable RowScope.()->Unit={},content:@Composable ColumnScope.()->Unit){
+@Composable internal fun VisitOverlay(
+ title: String, dismiss: () -> Unit, locked: Boolean = false, tag: String = "visit_modal",
+ actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
+) {
  Dialog({if(!locked)dismiss()},DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!locked,dismissOnClickOutside=!locked)){
   val view=LocalView.current;val window=generateSequence(view.parent){it.parent}.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window
   SideEffect{window?.setDimAmount(0f);window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)}
   Box(Modifier.fillMaxSize()){
    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.44f)).pointerInput(locked){detectTapGestures{if(!locked)dismiss()}})
    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(22.dp),contentAlignment=Alignment.Center){
-    Surface(Modifier.widthIn(max=332.dp).fillMaxWidth().heightIn(max=620.dp).testTag("visit_modal"),shape=RoundedCornerShape(20.dp),color=Color.White){
+    Surface(Modifier.widthIn(max=332.dp).fillMaxWidth().heightIn(max=620.dp).testTag(tag),shape=RoundedCornerShape(20.dp),color=Color.White){
      Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
       Text(title,Modifier.fillMaxWidth(),fontFamily=Poppins,fontSize=20.sp,lineHeight=25.sp,fontWeight=FontWeight.Bold,color=PrimaryGreen,textAlign=TextAlign.Center)
       Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
@@ -214,21 +221,99 @@ private fun shiftDay(day:VisitDay,amount:Int):VisitDay=Calendar.getInstance().ap
   }
  }
 }
-@Composable internal fun VisitDatePicker(initial:Long,dismiss:()->Unit,choose:(Long)->Unit){
- var month by remember{mutableStateOf(Calendar.getInstance().apply{timeInMillis=initial;set(Calendar.DAY_OF_MONTH,1);set(Calendar.HOUR_OF_DAY,12);set(Calendar.MINUTE,0)}.timeInMillis)}
- VisitOverlay(stringResource(R.string.vis_date),dismiss,actions={TextButton(dismiss){LsText(stringResource(R.string.lk_cancel),color=PrimaryGreen)}}){
-  Row(verticalAlignment=Alignment.CenterVertically){IconButton({month=Calendar.getInstance().apply{timeInMillis=month;add(Calendar.MONTH,-1)}.timeInMillis},Modifier.testTag("vis_month_previous")){LsText("‹",size=22,color=PrimaryGreen)};LsText(visitDate(month,"MMMM yyyy"),Modifier.weight(1f),size=12,bold=true);IconButton({month=Calendar.getInstance().apply{timeInMillis=month;add(Calendar.MONTH,1)}.timeInMillis},Modifier.testTag("vis_month_next")){LsText("›",size=22,color=PrimaryGreen)}}
-  val calendar=Calendar.getInstance().apply{timeInMillis=month};val first=(calendar.get(Calendar.DAY_OF_WEEK)+5)%7;val days=calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-  val locale=LocalConfiguration.current.locales[0]
-  Row(Modifier.fillMaxWidth()){(0..6).forEach{offset->val c=Calendar.getInstance().apply{set(Calendar.DAY_OF_WEEK,Calendar.MONDAY);add(Calendar.DAY_OF_MONTH,offset)};Text(SimpleDateFormat("EEEEE",locale).format(c.time),Modifier.weight(1f),fontFamily=Poppins,fontSize=9.sp,textAlign=TextAlign.Center,color=NeutralSlate)}}
-  (0 until (first+days+6)/7).forEach{week->Row(Modifier.fillMaxWidth()){
-   (0..6).forEach{weekday->val day=week*7+weekday-first+1
-    if(day !in 1..days)Spacer(Modifier.weight(1f).height(40.dp)) else {
-     val stamp=Calendar.getInstance().apply{timeInMillis=month;set(Calendar.DAY_OF_MONTH,day)}.timeInMillis
-     Surface(onClick={choose(stamp)},shape=CircleShape,color=if(civil(stamp)==civil(initial))LivestockVisuals.Mint else Color.White,modifier=Modifier.weight(1f).heightIn(min=40.dp).testTag("vis_pick_"+civil(stamp))){Box(contentAlignment=Alignment.Center){LsText(day.toString(),size=12,color=PrimaryGreen)}}
+@Composable
+internal fun VisitDatePicker(initial: Long, dismiss: () -> Unit, choose: (Long) -> Unit) {
+ CivilDatePicker(civil(initial), civilDateAt(System.currentTimeMillis()), dismiss) { day ->
+  visitLocalMillis(day, "12:00")?.let(choose)
+ }
+}
+
+@Composable
+internal fun CivilDatePicker(
+ selection: String, today: String, dismiss: () -> Unit, maxDate: String? = null, choose: (String) -> Unit,
+) {
+ val anchor = selection.takeIf(::validCareDate) ?: today
+ var displayedMonth by rememberSaveable {
+  mutableIntStateOf(anchor.take(4).toInt() * 12 + anchor.substring(5, 7).toInt() - 1)
+ }
+ val locale = LocalConfiguration.current.locales[0]
+ val calendar = GregorianCalendar(TimeZone.getTimeZone("UTC"), Locale.ROOT).apply {
+  gregorianChange = Date(Long.MIN_VALUE)
+  clear()
+  set(displayedMonth / 12, displayedMonth % 12, 1)
+ }
+ val year = calendar.get(Calendar.YEAR)
+ val month = calendar.get(Calendar.MONTH)
+ val firstColumn = (calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
+ val dayCount = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+ val monthKey = String.format(Locale.ROOT, "%04d-%02d", year, month + 1)
+ val names = java.text.DateFormatSymbols.getInstance(locale)
+ val previousEnabled = year > 1 || month > Calendar.JANUARY
+ val nextEnabled = (year < 9999 || month < Calendar.DECEMBER) &&
+  (maxDate == null || monthKey < maxDate.take(7))
+ VisitOverlay(stringResource(R.string.vis_date), dismiss, actions = {
+  TextButton(dismiss, Modifier.testTag("calendar_cancel")) {
+   LsText(stringResource(R.string.lk_cancel), color = PrimaryGreen)
+  }
+ }) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+   val previous = stringResource(R.string.calendar_previous)
+   IconButton(
+    { displayedMonth-- }, Modifier.testTag("vis_month_previous").semantics { contentDescription = previous },
+    enabled = previousEnabled,
+   ) { LsText("‹", size = 22, color = if (previousEnabled) PrimaryGreen else NeutralSlate) }
+   LsText(names.months[month] + " " + year, Modifier.weight(1f).testTag("calendar_month"), size = 12, bold = true)
+   val next = stringResource(R.string.calendar_next)
+   IconButton(
+    { displayedMonth++ }, Modifier.testTag("vis_month_next").semantics { contentDescription = next },
+    enabled = nextEnabled,
+   ) { LsText("›", size = 22, color = if (nextEnabled) PrimaryGreen else NeutralSlate) }
+  }
+  Row(Modifier.fillMaxWidth()) {
+   for (column in 0..6) {
+    val weekday = (column + 1) % 7 + 1
+    Text(names.shortWeekdays[weekday], Modifier.weight(1f), fontFamily = Poppins,
+     fontSize = 9.sp, textAlign = TextAlign.Center, color = LivestockVisuals.Secondary)
+   }
+  }
+  val todayLabel = stringResource(R.string.calendar_today)
+  for (week in 0 until (firstColumn + dayCount + 6) / 7) {
+   Row(Modifier.fillMaxWidth()) {
+    for (column in 0..6) {
+     val day = week * 7 + column - firstColumn + 1
+     if (day !in 1..dayCount) {
+      Spacer(Modifier.weight(1f).height(44.dp))
+     } else {
+      val civilDay = monthKey + "-" + day.toString().padStart(2, '0')
+      val isToday = civilDay == today
+      val isSelected = civilDay == selection
+      val enabled = maxDate == null || civilDay <= maxDate
+      val contentLabel = careDateLabel(civilDay, locale)
+      Surface(
+       onClick = { choose(civilDay) }, enabled = enabled, color = Color.Transparent, shape = CircleShape,
+       modifier = Modifier.weight(1f).height(44.dp).testTag("vis_pick_" + civilDay).semantics {
+        contentDescription = contentLabel
+        selected = isSelected
+        if (isToday) stateDescription = todayLabel
+       },
+      ) {
+       Box(contentAlignment = Alignment.Center) {
+        Box(
+         Modifier.size(34.dp).background(if (isSelected) LivestockVisuals.Mint else Color.Transparent, CircleShape),
+         contentAlignment = Alignment.Center,
+        ) {
+         LsText(day.toString(), size = 12, bold = isToday, color = if (enabled) LivestockVisuals.Ink else NeutralGrayDark)
+        }
+        if (isToday) Box(
+         Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(4.dp)
+          .background(PrimaryGreen, CircleShape).testTag("calendar_today_dot"),
+        )
+       }
+      }
+     }
     }
    }
-  }}
+  }
  }
 }
 @Composable private fun VisitTimePicker(value:String,dismiss:()->Unit,choose:(String)->Unit){

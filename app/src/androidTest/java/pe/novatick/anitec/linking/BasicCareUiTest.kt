@@ -2,6 +2,8 @@ package pe.novatick.anitec.linking
 import android.content.res.Configuration
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -20,10 +22,32 @@ import java.util.Locale
 
 class BasicCareUiTest {
  @get:Rule val compose=createComposeRule()
- private class Fake:LinkingRepository by DebugLinkingRepository(){
+ private class Fake(override val clinicalWritesEnabled: Boolean = false) : LinkingRepository by DebugLinkingRepository() {
   private val base=DebugLinkingRepository();var posts=0;var record:BasicCare?=null
   override suspend fun animal(farmerId:String,animalId:String)=base.animal(farmerId,animalId).copy(recentCare=record?.let{listOf(CareSummary(it.id,it.title,it.vetName,it.date,it.description))} ?: emptyList())
-  override suspend fun createCare(farmerId:String,input:NewBasicCare):BasicCare{posts++;return BasicCare("90000000-0000-4000-8000-000000000001",input.animalId,input.title,input.description,input.date,DebugLinkingRepository.VET,"QA Vet").also{record=it}}
+  var submitted: NewBasicCare? = null
+  var carePosts = 0
+  private val instructions = mutableListOf<CareItem>()
+  override suspend fun createCare(farmerId: String, input: NewBasicCare): BasicCare {
+   posts++
+   submitted = input
+   val result = BasicCare(
+    "90000000-0000-4000-8000-000000000001", input.animalId, input.title, input.description, input.date,
+    DebugLinkingRepository.VET, "QA Vet", input.draft.treatments, input.draft.vaccinations,
+    version = if (clinicalWritesEnabled) 0 else null,
+   )
+   record = result
+   input.draft.careItems.forEach { insertItem(result.id, it) }
+   return result
+  }
+  override suspend fun careItems(attentionId: String) = instructions.filter { it.attentionId == attentionId }
+  override suspend fun addCareItem(attentionId: String, animalId: String, content: String): CareItem {
+   carePosts++
+   return insertItem(attentionId, content)
+  }
+  private fun insertItem(attentionId: String, text: String) =
+   CareItem((instructions.size + 1).toString(), attentionId, text, DebugLinkingRepository.VET, "QA Vet",
+    "2020-02-29T12:00:00Z", CareItemSource.INDEPENDENT).also(instructions::add)
   override suspend fun medicalHistory(animalId: String) = listOfNotNull(record?.takeIf { it.animalId == animalId }?.let {
    CareSummary(it.id, it.title, it.vetName, it.date, it.description)
   })
@@ -69,4 +93,204 @@ class BasicCareUiTest {
  @Test fun englishVetCreatesAndOpensLatest()=vet("en")
  @Test fun spanishOwnerReadsLatestWithoutWriteActions()=owner("es")
  @Test fun englishOwnerReadsLatestWithoutWriteActions()=owner("en")
+ @Test fun profileDraftCancelsEditsAndSavesComponentsTogether() {
+  val repo = Fake(clinicalWritesEnabled = true)
+  open("es") {
+   VeterinaryLinkingShell(repo, Profile(DebugLinkingRepository.VET, "qa@example.invalid", "QA", "Vet", Role.VETERINARIO), {})
+  }
+  compose.onNodeWithText(text(R.string.lk_farmers)).performClick()
+  compose.onNodeWithText("Luis Martínez").performScrollTo().performClick()
+  compose.onNodeWithTag("linked_view_animals").performScrollTo().performClick()
+  compose.onNodeWithText("Luna").performScrollTo().performClick()
+  tap("vet_care_unavailable")
+  compose.onNodeWithTag("care_title").performScrollTo().performTextInput("Control QA")
+  compose.onNodeWithTag("care_description").performScrollTo().performTextInput("Control sintético")
+  androidx.test.espresso.Espresso.closeSoftKeyboard()
+
+  tap("cl_add_treatment")
+  compose.onNodeWithText(text(R.string.cl_treatment_title)).assertIsDisplayed()
+  compose.onNodeWithTag("cl_apply").performClick()
+  compose.onNodeWithText(text(R.string.cl_name_required)).assertExists()
+  chooseToday()
+  compose.onNodeWithTag("cl_name").performTextInput("Limpieza")
+  compose.onNodeWithTag("cl_content").performTextInput("Detalle original")
+  compose.onNodeWithTag("cl_apply").assertIsDisplayed().performClick()
+  tap("cl_edit_treatment_0")
+  compose.onNodeWithTag("cl_content").performTextReplacement("Detalle revisado")
+  compose.onNodeWithTag("cl_apply").performClick()
+
+  tap("cl_add_vaccine")
+  chooseToday()
+  compose.onNodeWithTag("cl_name").performTextInput("Vacuna QA")
+  compose.onNodeWithTag("cl_apply").performClick()
+  tap("cl_add_instruction")
+  compose.onNodeWithTag("cl_content").performTextInput("Texto cancelado")
+  compose.onNodeWithTag("cl_cancel").assertIsDisplayed().performClick()
+  compose.onNodeWithText("Texto cancelado").assertDoesNotExist()
+  for (item in listOf("Observar apetito", "Mantener agua")) {
+   tap("cl_add_instruction")
+   compose.onNodeWithTag("cl_content").performTextInput(item)
+   compose.onNodeWithTag("cl_apply").performClick()
+  }
+  compose.runOnIdle { assertEquals(0, repo.posts); assertEquals(0, repo.carePosts) }
+  tap("care_save")
+  compose.waitUntil(8000) { compose.onAllNodesWithTag("care_latest").fetchSemanticsNodes().isNotEmpty() }
+  compose.runOnIdle {
+   assertEquals(1, repo.posts)
+   assertEquals("Detalle revisado", repo.submitted!!.draft.treatments.single().description)
+   assertNull(repo.submitted!!.draft.vaccinations.single().observations)
+   assertEquals(listOf("Observar apetito", "Mantener agua"), repo.submitted!!.draft.careItems)
+  }
+  tap("care_latest")
+  tap("cl_open_items")
+  compose.onNodeWithText("Observar apetito").assertExists()
+  tap("cl_add_existing")
+  compose.onNodeWithTag("cl_content").performTextInput("Cuidado posterior")
+  compose.onNodeWithTag("cl_apply").performClick()
+  compose.waitUntil(8000) { compose.onAllNodesWithText("Cuidado posterior").fetchSemanticsNodes().isNotEmpty() }
+  compose.runOnIdle { assertEquals(1, repo.carePosts) }
+ }
+
+ @Test fun englishFarmerReadsCareWithoutWritingControls() {
+  val repo = Fake(clinicalWritesEnabled = true)
+  val base = DebugLivestockRepository()
+  val animal = base.animalsForTest()
+  kotlinx.coroutines.runBlocking {
+   repo.createCare(base.owner, NewBasicCare(animal, "Care QA", "Description QA", "2020-02-29",
+    ClinicalDraft(careItems = listOf("Keep clean water available"))))
+  }
+  val livestock = object : LivestockRepository by base {
+   override suspend fun animal(id: String) = base.animal(id).copy(recentCare = repo.medicalHistory(id))
+  }
+  open("en") {
+   val vm = remember { LivestockViewModel(livestock) }
+   DisposableEffect(vm) { vm.start(); onDispose { vm.close() } }
+   LivestockShell(vm, Profile(base.owner, "qa@example.invalid", "QA", "Owner", Role.GANADERO), {}, repo)
+  }
+  compose.onNodeWithText(text(R.string.ls_tab_cattle)).performClick()
+  compose.onNodeWithText("Luna").performScrollTo().performClick()
+  tap("care_latest")
+  tap("cl_open_items")
+  compose.onNodeWithText("Keep clean water available").assertExists()
+  compose.onNodeWithText(text(R.string.cl_read_only)).assertExists()
+  compose.onNodeWithTag("cl_add_existing").assertDoesNotExist()
+ }
+
+ private fun tap(tag: String) {
+  compose.onNodeWithTag(tag).performScrollTo().performClick()
+ }
+
+ private fun chooseToday() {
+  compose.onNodeWithTag("cl_date").performClick()
+  val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+  compose.onNodeWithTag("vis_pick_" + today).performClick()
+ }
+
+ @Test fun homeFormScrollsToFirstErrorAndKeepsDraftWhileCorrectingReasonAndDate() {
+  val repo = Fake(clinicalWritesEnabled = true)
+  open("es") {
+   VeterinaryLinkingShell(repo, Profile(DebugLinkingRepository.VET, "qa@example.invalid", "QA", "Vet", Role.VETERINARIO), {})
+  }
+  compose.onNodeWithText(text(R.string.lk_record_care)).performScrollTo().performClick()
+  tap("care_farmer")
+  compose.onNodeWithText("Luis Martínez").performClick()
+  tap("care_animal")
+  compose.onNodeWithText("Luna", substring = true).performClick()
+  tap("care_save")
+  compose.onNodeWithText(text(R.string.care_title_required)).assertIsDisplayed()
+  compose.onNodeWithText(text(R.string.care_description_required)).assertExists()
+  compose.runOnIdle { assertEquals(0, repo.posts) }
+
+  compose.onNodeWithTag("care_title").performScrollTo().performTextInput("á".repeat(150))
+  compose.onNodeWithTag("care_title_count").assertTextEquals("150/150")
+  compose.onNodeWithTag("care_title").performTextInput("ñ")
+  val rejected = context.getString(R.string.cl_text_rejected, 150)
+  compose.onNodeWithText(rejected).assertExists()
+  compose.onNodeWithTag("care_title_count").assertTextEquals("150/150")
+  compose.onNodeWithTag("care_description").performScrollTo().performTextInput("QA datos ficticios")
+  androidx.test.espresso.Espresso.closeSoftKeyboard()
+  tap("cl_add_instruction")
+  compose.onNodeWithTag("cl_content").performTextInput("Texto conservado")
+  compose.onNodeWithTag("cl_apply").performClick()
+  compose.onNodeWithTag("care_title_count").assertTextEquals("150/150")
+  compose.runOnIdle { assertEquals(0, repo.posts) }
+
+  compose.onNodeWithTag("care_title").performScrollTo().performTextReplacement("Control QA")
+  compose.onNodeWithText(rejected).assertDoesNotExist()
+  androidx.test.espresso.Espresso.closeSoftKeyboard()
+  tap("care_date")
+  val today = minOf(civilDateAt(System.currentTimeMillis()), clinicalDateLimit())
+  val selectedDay = "vis_pick_" + today
+  compose.onNodeWithTag(selectedDay).assertIsSelected()
+  compose.onNodeWithTag("vis_month_previous").performClick()
+  compose.onNodeWithTag("calendar_cancel").performClick()
+  tap("care_date")
+  compose.onNodeWithTag(selectedDay).assertIsSelected()
+  compose.onNodeWithTag("calendar_cancel").performClick()
+  compose.onNodeWithText("Texto conservado").assertExists()
+  tap("care_save")
+  compose.waitUntil(8000) { compose.onAllNodesWithTag("care_latest").fetchSemanticsNodes().isNotEmpty() }
+  compose.runOnIdle {
+   assertEquals(1, repo.posts)
+   assertEquals("QA datos ficticios", repo.submitted!!.description)
+   assertEquals(listOf("Texto conservado"), repo.submitted!!.draft.careItems)
+  }
+ }
+
+ @Test fun calendarDistinguishesTodayFromSelectionAndNavigatesLeapYearAndCancel() {
+  var committed = "2024-03-01"
+  open("en") {
+   var selection by remember { mutableStateOf(committed) }
+   var show by remember { mutableStateOf(true) }
+   if (show) {
+    CivilDatePicker(selection, "2024-03-01", { show = false }, "2024-03-01") {
+     committed = it
+     selection = it
+    }
+   }
+  }
+  compose.onNodeWithTag("calendar_month").assertTextEquals("March 2024")
+  compose.onNodeWithTag("vis_pick_2024-03-01").assertIsSelected().assertIsEnabled()
+  compose.onNodeWithTag("calendar_today_dot", useUnmergedTree = true).assertIsDisplayed()
+  compose.onNodeWithTag("vis_pick_2024-03-02").assertIsNotEnabled()
+  compose.onNodeWithTag("vis_month_next").assertIsNotEnabled()
+  compose.onNodeWithTag("vis_month_previous").performClick()
+  compose.onNodeWithTag("calendar_month").assertTextEquals("February 2024")
+  compose.onNodeWithTag("vis_pick_2024-02-29").assertIsEnabled().performClick().assertIsSelected()
+  compose.onNodeWithTag("vis_pick_2024-02-30").assertDoesNotExist()
+  compose.onNodeWithTag("vis_month_previous").performClick()
+  compose.onNodeWithTag("vis_pick_2024-01-31").assertIsEnabled()
+  compose.onNodeWithTag("vis_month_previous").performClick()
+  compose.onNodeWithTag("calendar_month").assertTextEquals("December 2023")
+  compose.onNodeWithTag("vis_month_next").performClick()
+  compose.onNodeWithTag("vis_month_next").performClick()
+  compose.onNodeWithTag("vis_month_next").performClick()
+  compose.onNodeWithTag("vis_pick_2024-03-01").assertIsNotSelected()
+  compose.onNodeWithTag("calendar_today_dot", useUnmergedTree = true).assertIsDisplayed()
+  compose.onNodeWithTag("calendar_cancel").performClick()
+  compose.onNodeWithTag("calendar_month").assertDoesNotExist()
+  compose.runOnIdle { assertEquals("2024-02-29", committed) }
+ }
+
+ @OptIn(ExperimentalTestApi::class)
+ @Test fun englishCounterRejectsAnOverlongClipboardPasteWithoutChangingText() {
+  lateinit var clipboard: ClipboardManager
+  open("en") {
+   clipboard = LocalClipboardManager.current
+   var value by remember { mutableStateOf("áñ") }
+   ClinicalTextField(value, { value = it }, "Clinical details", "Details", "limited", 5, true, null, multiline = true)
+  }
+  compose.onNodeWithTag("limited_count").assertTextEquals("2/5")
+  compose.runOnIdle { clipboard.setText(AnnotatedString("abcdef")) }
+  compose.onNodeWithTag("limited").performClick().performKeyInput {
+   withKeyDown(Key.CtrlLeft) { pressKey(Key.V) }
+  }
+  compose.onNodeWithText(context.getString(R.string.cl_text_rejected, 5)).assertExists()
+  compose.onNodeWithTag("limited_count").assertTextEquals("2/5")
+  compose.runOnIdle { clipboard.setText(AnnotatedString("éñü")) }
+  compose.onNodeWithTag("limited").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+  compose.onNodeWithTag("limited_count").assertTextEquals("5/5")
+  compose.onNodeWithText(context.getString(R.string.cl_text_rejected, 5)).assertDoesNotExist()
+ }
+
 }

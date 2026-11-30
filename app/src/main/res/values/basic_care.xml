@@ -7,7 +7,6 @@
  <string name="care_description">Descripción *</string>
  <string name="care_form_sub">Guarda la atención y sus indicaciones</string>
  <string name="care_save">Guardar atención</string>
- <string name="care_invalid">Revisa este campo. El motivo admite hasta 150 caracteres y la fecha no puede ser futura.</string>
  <string name="care_uncertain">No se confirmó el resultado. No repitas el registro: vuelve a la ficha y consulta al responsable antes de un nuevo intento.</string>
  <string name="care_detail">Detalle de atención</string>
  <string name="care_summary">Resumen de la atención</string>

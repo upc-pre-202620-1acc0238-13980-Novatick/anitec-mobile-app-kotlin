@@ -19,6 +19,10 @@ interface LinkingApi {
  @GET("animals/{animalId}/medical-history")
  suspend fun medicalHistory(@Header("Authorization") jwt: String, @Path("animalId") animalId: String): Response<Envelope<List<BasicCareDto>>>
  @GET("attentions/{id}") suspend fun care(@Header("Authorization") jwt:String,@Path("id") id:String):Response<Envelope<BasicCareDto>>
+ @GET("attentions/{id}/care-items")
+ suspend fun careItems(@Header("Authorization") jwt: String, @Path("id") id: String): Response<Envelope<List<CareItemDto>>>
+ @POST("attentions/{id}/care-items")
+ suspend fun addCareItem(@Header("Authorization") jwt: String, @Path("id") id: String, @Body input: CareItemRequest): Response<Envelope<CareItemDto>>
  @GET("visits/upcoming") suspend fun upcomingVisits(@Header("Authorization") jwt:String):Response<Envelope<List<FarmerVisitDto>>>
  @POST("visits/schedule") suspend fun scheduleVisit(@Header("Authorization") jwt:String,@Body request:ScheduleVisitRequest):Response<Envelope<ScheduledVisitDto>>
  @GET("visits") suspend fun visits(@Header("Authorization") jwt: String,@Query("from") from: String,@Query("to") to: String): Response<Envelope<List<HomeVisitDto>>>
@@ -30,14 +34,27 @@ interface LinkingApi {
  @GET("vet-links/capacity") suspend fun capacity(@Header("Authorization") jwt: String): Response<Envelope<CapacityDto>>
  @DELETE("vet-links/{id}") suspend fun revoke(@Header("Authorization") jwt: String,@Path("id") id: String): Response<Envelope<RevokeDto>>
 }
-@Keep data class BasicCareRequest(val animalId:String,val title:String,val description:String,val attentionDate:String)
+@Keep data class BasicCareRequest(
+ val animalId: String, val title: String, val description: String, val attentionDate: String,
+ val treatments: List<TreatmentRequest>? = null,
+ val vaccinations: List<VaccinationRequest>? = null,
+ val careItems: List<CareItemRequest>? = null,
+)
+@Keep data class TreatmentRequest(val name: String, val description: String, val appliedDate: String)
+@Keep data class VaccinationRequest(val name: String, val appliedDate: String, val observations: String?)
+@Keep data class CareItemRequest(val content: String)
+@Keep data class CareItemDto(
+ val id: String?, val attentionId: String?, val content: String?, val authorId: String?,
+ val authorName: String?, val createdAt: String?, val source: String?,
+)
 @Keep data class BasicCareDto(val id:String?,val animalId:String?,val title:String?,val description:String?,val attentionDate:String?,val veterinarianId:String?,val vetName:String?,
  val treatments: List<CareTreatmentDto>?,
  val vaccinations: List<CareVaccinationDto>?,
  val instructions: CareInstructionsDto?,
+ val version: Long? = null,
 )
-@Keep data class CareTreatmentDto(val description: String?, val date: String?)
-@Keep data class CareVaccinationDto(val name: String?, val date: String?)
+@Keep data class CareTreatmentDto(val description: String?, val date: String?, val name: String? = null)
+@Keep data class CareVaccinationDto(val name: String?, val date: String?, val observations: String? = null)
 @Keep data class CareInstructionsDto(val content: String?, val authorName: String?, val updatedAt: String?)
 @Keep data class FarmerVisitDto(val id:String?,val animalId:String?,val animalName:String?,val animalCode:String?,val farmerName:String?,val vetName:String?,val type:String?,val scheduledAt:String?,val status:String?,val reason:String?)
 @Keep data class HomeVisitDto(val id:String?,val animalId:String?,val animalName:String?,val farmerId:String?,val farmerName:String?,val type:String?,val scheduledAt:String?,val status:String?,val reason:String?)
