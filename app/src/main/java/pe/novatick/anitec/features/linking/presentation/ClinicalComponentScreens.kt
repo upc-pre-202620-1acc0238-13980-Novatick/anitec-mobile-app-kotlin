@@ -22,13 +22,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pe.novatick.anitec.R
-import pe.novatick.anitec.features.linking.domain.visitLocalMillis
 import pe.novatick.anitec.features.livestock.domain.*
 import pe.novatick.anitec.features.livestock.presentation.*
 import pe.novatick.anitec.ui.theme.*
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private val treatmentColor = Color(0xFFB45309)
 private val vaccineColor = Color(0xFF3366DD)
@@ -44,7 +40,10 @@ private enum class ClinicalEntry(
 private data class ClinicEditor(val kind: ClinicalEntry, val index: Int? = null)
 
 @Composable
-internal fun ClinicalDraftFields(vm: BasicCareViewModel, draft: ClinicalDraft, locked: Boolean) {
+internal fun ClinicalDraftFields(
+ vm: BasicCareViewModel, draft: ClinicalDraft, attentionDate: String, maxDate: String, locked: Boolean,
+ errors: Map<String, Int>, scrollToField: (String) -> Modifier,
+) {
  var editor by remember { mutableStateOf<ClinicEditor?>(null) }
  if (!vm.clinicalWritesEnabled) {
   LsNotice(stringResource(R.string.cl_staging_unavailable))
@@ -53,18 +52,31 @@ internal fun ClinicalDraftFields(vm: BasicCareViewModel, draft: ClinicalDraft, l
  val locale = LocalConfiguration.current.locales[0]
  ClinicalAction(ClinicalEntry.TREATMENT, !locked) { editor = ClinicEditor(ClinicalEntry.TREATMENT) }
  draft.treatments.forEachIndexed { index, value ->
-  DraftRow(value.name.orEmpty(), careDateLabel(value.date, locale), value.description, !locked, "treatment_" + index,
-   { editor = ClinicEditor(ClinicalEntry.TREATMENT, index) }, { vm.removeTreatment(index) })
+  val field = "treatments[" + index + "]"
+  val issue = errors[field] ?: R.string.cl_treatment_date_error.takeUnless { componentDateValid(value.date, maxDate) }
+  DraftRow(value.name.orEmpty(), value.date.takeIf(::validCareDate)?.let { careDateLabel(it, locale) },
+   value.description, !locked, "treatment_" + index,
+   { editor = ClinicEditor(ClinicalEntry.TREATMENT, index) }, { vm.removeTreatment(index) },
+   scrollToField(field), issue?.let { stringResource(it) },
+  )
  }
  ClinicalAction(ClinicalEntry.VACCINE, !locked) { editor = ClinicEditor(ClinicalEntry.VACCINE) }
  draft.vaccinations.forEachIndexed { index, value ->
-  DraftRow(value.name, careDateLabel(value.date, locale), value.observations, !locked, "vaccine_" + index,
-   { editor = ClinicEditor(ClinicalEntry.VACCINE, index) }, { vm.removeVaccination(index) })
+  val field = "vaccinations[" + index + "]"
+  val issue = errors[field] ?: R.string.cl_vaccine_date_error.takeUnless { componentDateValid(value.date, maxDate) }
+  DraftRow(value.name, value.date.takeIf(::validCareDate)?.let { careDateLabel(it, locale) },
+   value.observations, !locked, "vaccine_" + index,
+   { editor = ClinicEditor(ClinicalEntry.VACCINE, index) }, { vm.removeVaccination(index) },
+   scrollToField(field), issue?.let { stringResource(it) },
+  )
  }
  LsText(stringResource(R.string.cl_draft_heading), size = 13, bold = true)
  draft.careItems.forEachIndexed { index, item ->
+  val field = "careItems[" + index + "]"
   DraftRow(item, null, null, !locked, "instruction_" + index,
-   { editor = ClinicEditor(ClinicalEntry.CARE, index) }, { vm.removeCareItem(index) })
+   { editor = ClinicEditor(ClinicalEntry.CARE, index) }, { vm.removeCareItem(index) },
+   scrollToField(field), errors[field]?.let { stringResource(it) },
+  )
  }
  ClinicalAction(ClinicalEntry.CARE, !locked && draft.careItems.size < MAX_CARE_ITEMS) {
   editor = ClinicEditor(ClinicalEntry.CARE)
@@ -80,7 +92,9 @@ internal fun ClinicalDraftFields(vm: BasicCareViewModel, draft: ClinicalDraft, l
   val care = entry.index?.takeIf { entry.kind == ClinicalEntry.CARE }?.let(draft.careItems::getOrNull)
   ClinicalEditor(
    entry.kind, { editor = null }, initialName = treatment?.name ?: vaccine?.name.orEmpty(),
-   initialDate = treatment?.date ?: vaccine?.date.orEmpty(),
+   initialDate = treatment?.date ?: vaccine?.date ?: attentionDate.takeIf { componentDateValid(it, maxDate) }
+    ?: minOf(vm.today(), maxDate),
+   today = vm.today(), maxDate = maxDate,
    initialContent = treatment?.description ?: vaccine?.observations ?: care.orEmpty(),
    editing = entry.index != null,
   ) { name, date, content ->
@@ -109,12 +123,14 @@ private fun ClinicalAction(kind: ClinicalEntry, enabled: Boolean, onClick: () ->
 @Composable
 private fun DraftRow(
  title: String, date: String?, detail: String?, enabled: Boolean, tag: String, edit: () -> Unit, remove: () -> Unit,
+ modifier: Modifier = Modifier, issue: String? = null,
 ) {
- Surface(Modifier.fillMaxWidth(), color = LivestockVisuals.Pale, shape = RoundedCornerShape(13.dp)) {
+ Surface(modifier.fillMaxWidth().testTag("cl_draft_" + tag), color = LivestockVisuals.Pale, shape = RoundedCornerShape(13.dp)) {
   Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
    LsText(title, size = 12, bold = date != null)
    date?.let { LsText(it, size = 10, color = NeutralSlate) }
    detail?.let { LsText(it, size = 11) }
+   issue?.let { CareFieldError(it) }
    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
     TextButton(edit, Modifier.testTag("cl_edit_" + tag), enabled = enabled) {
      LsText(stringResource(R.string.cl_edit), size = 11, color = PrimaryGreen)
@@ -131,6 +147,7 @@ private fun DraftRow(
 private fun ClinicalEditor(
  kind: ClinicalEntry, dismiss: () -> Unit, initialName: String = "", initialDate: String = "",
  initialContent: String = "", editing: Boolean = false, busy: Boolean = false, error: String? = null,
+ today: String = "", maxDate: String = "",
  submit: (String, String, String) -> Unit,
 ) {
  var name by rememberSaveable { mutableStateOf(initialName) }
@@ -138,14 +155,13 @@ private fun ClinicalEditor(
  var content by rememberSaveable { mutableStateOf(initialContent) }
  var attempted by rememberSaveable { mutableStateOf(false) }
  var choosingDate by rememberSaveable { mutableStateOf(false) }
- val nameValid = kind == ClinicalEntry.CARE || (name.isNotBlank() && name.length <= 150)
- val dateValid = kind == ClinicalEntry.CARE || componentDateValid(date)
+ val nameIssue = if (kind == ClinicalEntry.CARE) null else careTitleIssue(name)
+ val dateValid = kind == ClinicalEntry.CARE || componentDateValid(date, maxDate)
  val contentValid = when (kind) {
   ClinicalEntry.TREATMENT -> content.isNotBlank()
   ClinicalEntry.VACCINE -> content.length <= 4000
   ClinicalEntry.CARE -> careItemValid(content)
  }
- val locale = LocalConfiguration.current.locales[0]
  VisitOverlay(stringResource(kind.title), dismiss, locked = busy, tag = "cl_modal_" + kind.tag, actions = {
   Button(
    dismiss, Modifier.weight(1f).heightIn(min = 48.dp).testTag("cl_cancel"), enabled = !busy,
@@ -154,31 +170,25 @@ private fun ClinicalEditor(
   ) { LsText(stringResource(R.string.lk_cancel), size = 12, bold = true, color = Color(0xFFB43242)) }
   LsAction(stringResource(if (editing) R.string.cl_save else R.string.cl_add), {
    attempted = true
-   if (nameValid && dateValid && contentValid) submit(name.trim(), date, content.trim())
+   if (nameIssue == null && dateValid && contentValid) submit(name.trim(), date, content.trim())
   }, Modifier.weight(1f).testTag("cl_apply"), primary = true, enabled = !busy)
  }) {
   if (kind != ClinicalEntry.CARE) {
    val treatment = kind == ClinicalEntry.TREATMENT
    AnimalField(
     name, { name = it }, stringResource(if (treatment) R.string.cl_treatment_name else R.string.cl_vaccine_name),
-    "", "cl_name", if (attempted && !nameValid) stringResource(R.string.cl_name_error) else null,
+    "", "cl_name", if (attempted) when (nameIssue) {
+     CareTitleIssue.REQUIRED -> stringResource(R.string.cl_name_required)
+     CareTitleIssue.TOO_LONG -> stringResource(R.string.cl_name_error)
+     null -> null
+    } else null,
     !busy, placeholder = stringResource(if (treatment) R.string.cl_treatment_hint else R.string.cl_vaccine_hint),
    )
    val dateLabel = stringResource(if (treatment) R.string.cl_treatment_date else R.string.cl_vaccine_date)
-   LsText(dateLabel, size = 12)
-   Surface(
-    onClick = { choosingDate = true }, enabled = !busy, shape = RoundedCornerShape(13.dp), color = LivestockVisuals.Pale,
-    modifier = Modifier.fillMaxWidth().testTag("cl_date").semantics { contentDescription = dateLabel },
-   ) {
-    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-     LsText(
-      if (validCareDate(date)) careDateLabel(date, locale) else stringResource(R.string.cl_date_hint),
-      Modifier.weight(1f), size = 12, color = if (date.isEmpty()) NeutralSlate else LivestockVisuals.Ink,
-     )
-     Icon(painterResource(R.drawable.link_calendar_official), null, Modifier.size(20.dp), tint = NeutralSlate)
-    }
-   }
-   if (attempted && !dateValid) LsText(stringResource(R.string.cl_date_error), size = 11, color = MaterialTheme.colorScheme.error)
+   val dateError = if (attempted && !dateValid) {
+    stringResource(if (treatment) R.string.cl_treatment_date_error else R.string.cl_vaccine_date_error)
+   } else null
+   ClinicalDateField(date, maxDate, dateLabel, "cl_date", !busy, dateError) { choosingDate = true }
   }
   val label = stringResource(when (kind) {
    ClinicalEntry.TREATMENT -> R.string.cl_treatment_detail
@@ -213,8 +223,8 @@ private fun ClinicalEditor(
   if (busy) LsLoading(stringResource(R.string.lk_loading))
  }
  if (choosingDate) {
-  VisitDatePicker(visitLocalMillis(date, "12:00") ?: System.currentTimeMillis(), { choosingDate = false }) {
-   date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it))
+  CivilDatePicker(date, today, { choosingDate = false }, maxDate) {
+   date = it
    choosingDate = false
   }
  }

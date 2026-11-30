@@ -108,7 +108,7 @@ class BasicCareUiTest {
   tap("cl_add_treatment")
   compose.onNodeWithText(text(R.string.cl_treatment_title)).assertIsDisplayed()
   compose.onNodeWithTag("cl_apply").performClick()
-  compose.onNodeWithText(text(R.string.cl_name_error)).assertExists()
+  compose.onNodeWithText(text(R.string.cl_name_required)).assertExists()
   chooseToday()
   compose.onNodeWithTag("cl_name").performTextInput("Limpieza")
   compose.onNodeWithTag("cl_content").performTextInput("Detalle original")
@@ -182,6 +182,89 @@ class BasicCareUiTest {
   compose.onNodeWithTag("cl_date").performClick()
   val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
   compose.onNodeWithTag("vis_pick_" + today).performClick()
+ }
+
+ @Test fun homeFormScrollsToFirstErrorAndKeepsDraftWhileCorrectingReasonAndDate() {
+  val repo = Fake(clinicalWritesEnabled = true)
+  open("es") {
+   VeterinaryLinkingShell(repo, Profile(DebugLinkingRepository.VET, "qa@example.invalid", "QA", "Vet", Role.VETERINARIO), {})
+  }
+  compose.onNodeWithText(text(R.string.lk_record_care)).performScrollTo().performClick()
+  tap("care_farmer")
+  compose.onNodeWithText("Luis Martínez").performClick()
+  tap("care_animal")
+  compose.onNodeWithText("Luna", substring = true).performClick()
+  tap("care_save")
+  compose.onNodeWithText(text(R.string.care_title_required)).assertIsDisplayed()
+  compose.onNodeWithText(text(R.string.care_description_required)).assertExists()
+  compose.runOnIdle { assertEquals(0, repo.posts) }
+
+  compose.onNodeWithTag("care_title").performScrollTo().performTextInput("x".repeat(151))
+  compose.onNodeWithText(text(R.string.care_title_limit)).assertExists()
+  compose.onNodeWithTag("care_description").performScrollTo().performTextInput("QA datos ficticios")
+  androidx.test.espresso.Espresso.closeSoftKeyboard()
+  tap("cl_add_instruction")
+  compose.onNodeWithTag("cl_content").performTextInput("Texto conservado")
+  compose.onNodeWithTag("cl_apply").performClick()
+  tap("care_save")
+  compose.onNodeWithText(text(R.string.care_title_limit)).assertIsDisplayed()
+  compose.runOnIdle { assertEquals(0, repo.posts) }
+
+  compose.onNodeWithTag("care_title").performScrollTo().performTextReplacement("Control QA")
+  compose.onNodeWithText(text(R.string.care_title_limit)).assertDoesNotExist()
+  androidx.test.espresso.Espresso.closeSoftKeyboard()
+  tap("care_date")
+  val today = minOf(civilDateAt(System.currentTimeMillis()), clinicalDateLimit())
+  val selectedDay = "vis_pick_" + today
+  compose.onNodeWithTag(selectedDay).assertIsSelected()
+  compose.onNodeWithTag("vis_month_previous").performClick()
+  compose.onNodeWithTag("calendar_cancel").performClick()
+  tap("care_date")
+  compose.onNodeWithTag(selectedDay).assertIsSelected()
+  compose.onNodeWithTag("calendar_cancel").performClick()
+  compose.onNodeWithText("Texto conservado").assertExists()
+  tap("care_save")
+  compose.waitUntil(8000) { compose.onAllNodesWithTag("care_latest").fetchSemanticsNodes().isNotEmpty() }
+  compose.runOnIdle {
+   assertEquals(1, repo.posts)
+   assertEquals("QA datos ficticios", repo.submitted!!.description)
+   assertEquals(listOf("Texto conservado"), repo.submitted!!.draft.careItems)
+  }
+ }
+
+ @Test fun calendarDistinguishesTodayFromSelectionAndNavigatesLeapYearAndCancel() {
+  var committed = "2024-03-01"
+  open("en") {
+   var selection by remember { mutableStateOf(committed) }
+   var show by remember { mutableStateOf(true) }
+   if (show) {
+    CivilDatePicker(selection, "2024-03-01", { show = false }, "2024-03-01") {
+     committed = it
+     selection = it
+    }
+   }
+  }
+  compose.onNodeWithTag("calendar_month").assertTextEquals("March 2024")
+  compose.onNodeWithTag("vis_pick_2024-03-01").assertIsSelected().assertIsEnabled()
+  compose.onNodeWithTag("calendar_today_dot", useUnmergedTree = true).assertIsDisplayed()
+  compose.onNodeWithTag("vis_pick_2024-03-02").assertIsNotEnabled()
+  compose.onNodeWithTag("vis_month_next").assertIsNotEnabled()
+  compose.onNodeWithTag("vis_month_previous").performClick()
+  compose.onNodeWithTag("calendar_month").assertTextEquals("February 2024")
+  compose.onNodeWithTag("vis_pick_2024-02-29").assertIsEnabled().performClick().assertIsSelected()
+  compose.onNodeWithTag("vis_pick_2024-02-30").assertDoesNotExist()
+  compose.onNodeWithTag("vis_month_previous").performClick()
+  compose.onNodeWithTag("vis_pick_2024-01-31").assertIsEnabled()
+  compose.onNodeWithTag("vis_month_previous").performClick()
+  compose.onNodeWithTag("calendar_month").assertTextEquals("December 2023")
+  compose.onNodeWithTag("vis_month_next").performClick()
+  compose.onNodeWithTag("vis_month_next").performClick()
+  compose.onNodeWithTag("vis_month_next").performClick()
+  compose.onNodeWithTag("vis_pick_2024-03-01").assertIsNotSelected()
+  compose.onNodeWithTag("calendar_today_dot", useUnmergedTree = true).assertIsDisplayed()
+  compose.onNodeWithTag("calendar_cancel").performClick()
+  compose.onNodeWithTag("calendar_month").assertDoesNotExist()
+  compose.runOnIdle { assertEquals("2024-02-29", committed) }
  }
 
 }

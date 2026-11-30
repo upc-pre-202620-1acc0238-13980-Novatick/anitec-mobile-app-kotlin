@@ -7,7 +7,6 @@
  <string name="care_description">Description *</string>
  <string name="care_form_sub">Save the care record and its instructions</string>
  <string name="care_save">Save attention</string>
- <string name="care_invalid">Check this field. The reason allows up to 150 characters and the date cannot be in the future.</string>
  <string name="care_uncertain">The result could not be confirmed. Do not submit again: return to the animal and check with the person responsible before another attempt.</string>
  <string name="care_detail">Attention details</string>
  <string name="care_summary">Attention summary</string>

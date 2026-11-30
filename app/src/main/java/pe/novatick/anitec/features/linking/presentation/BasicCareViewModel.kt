@@ -5,13 +5,12 @@ import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.LinkedFarmer
 import pe.novatick.anitec.features.linking.domain.LinkingRepository
 import pe.novatick.anitec.features.livestock.domain.*
-import java.text.SimpleDateFormat
-import java.util.*
 
 data class BasicCareState(val animalId:String="",val farmerId:String="",val title:String="",val description:String="",val date:String="",
  val attempted:Boolean=false,val busy:Boolean=false,val uncertain:Boolean=false,val error:AuthFailure?=null,val saved:BasicCare?=null,
  val detail:BasicCare?=null,val reading:Boolean=false,val readError:AuthFailure?=null,val readTarget:Pair<String,String>?=null,
  val draft: ClinicalDraft = ClinicalDraft(),
+ val validationAttempt: Int = 0,
 )
 data class CareSelection(
  val farmers: LinkRead<List<LinkedFarmer>> = LinkRead(),
@@ -32,9 +31,13 @@ class BasicCareViewModel(
  private val role: Role,
  dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
  private val profileId: String? = null,
+ private val now: () -> Long = System::currentTimeMillis,
+ private val maxDateAt: (Long) -> String = { clinicalDateLimit(it) },
 ) {
  val clinicalWritesEnabled: Boolean get() = role == Role.VETERINARIO && repo.clinicalWritesEnabled
  internal val farmerReadOnly: Boolean get() = role == Role.GANADERO
+ internal fun maxDate(): String = maxDateAt(now())
+ internal fun today(): String = civilDateAt(now())
 
  private val careItemsState = MutableStateFlow(CareItemsState())
  internal val careItems = careItemsState.asStateFlow()
@@ -138,9 +141,10 @@ class BasicCareViewModel(
   animalsRequest?.cancel()
   selectionState.value = CareSelection()
   selectingTarget = farmer.isEmpty() && animal.isEmpty()
+  val openedAt = now()
   mutable.value = BasicCareState(
    animalId = animal, farmerId = farmer,
-   date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
+   date = minOf(civilDateAt(openedAt), maxDateAt(openedAt)),
   )
   if (selectingTarget) loadFarmers()
  }
@@ -194,13 +198,14 @@ class BasicCareViewModel(
  private fun edit(change:(BasicCareState)->BasicCareState){if(job.isActive && !state.value.busy && !state.value.uncertain)mutable.update{change(it).copy(error=null)}}
  fun title(value:String)=edit{it.copy(title=value)};fun description(value:String)=edit{it.copy(description=value)};fun date(value:String)=edit{it.copy(date=value)}
  internal fun treatment(index: Int?, value: CareTreatment): Boolean =
-  updateDraft { it.copy(treatments = it.treatments.withEntry(index, value)) }
+  value.isValid(maxDate()) && updateDraft { it.copy(treatments = it.treatments.withEntry(index, value)) }
 
  internal fun vaccination(index: Int?, value: CareVaccination): Boolean =
-  updateDraft { it.copy(vaccinations = it.vaccinations.withEntry(index, value)) }
+  value.isValid(maxDate()) && updateDraft { it.copy(vaccinations = it.vaccinations.withEntry(index, value)) }
 
  internal fun draftCareItem(index: Int?, value: String): Boolean =
-  updateDraft { it.copy(careItems = it.careItems.withEntry(index, value)) }
+  careItemValid(value) && (index != null || state.value.draft.careItems.size < MAX_CARE_ITEMS) &&
+   updateDraft { it.copy(careItems = it.careItems.withEntry(index, value)) }
 
  internal fun removeTreatment(index: Int) { updateDraft { it.copy(treatments = it.treatments.withoutEntry(index)) } }
 
@@ -210,9 +215,7 @@ class BasicCareViewModel(
 
  private fun updateDraft(change: (ClinicalDraft) -> ClinicalDraft): Boolean {
   if (!clinicalWritesEnabled || !canEditForm()) return false
-  val draft = change(state.value.draft)
-  if (!draft.isValid()) return false
-  mutable.update { it.copy(draft = draft, error = null) }
+  mutable.update { it.copy(draft = change(it.draft), error = null) }
   return true
  }
 
@@ -224,14 +227,38 @@ class BasicCareViewModel(
 
  private fun <T> List<T>.withoutEntry(index: Int): List<T> = filterIndexed { position, _ -> position != index }
 
- fun save(){val s=state.value;if(!job.isActive || s.busy || s.uncertain || s.saved!=null)return
-  mutable.update{it.copy(attempted=true)};if(role!=Role.VETERINARIO){mutable.update{it.copy(error=AuthFailure(AuthProblem.FORBIDDEN,403))};return}
+ fun save() {
+  val s = state.value
+  if (!canEditForm()) return
+  mutable.update { it.copy(attempted = true, validationAttempt = it.validationAttempt + 1, error = null) }
+  if (role != Role.VETERINARIO) {
+   mutable.update { it.copy(error = AuthFailure(AuthProblem.FORBIDDEN, 403)) }
+   return
+  }
   if (selectingTarget &&
       selection.value.inventory.value?.content?.any { it.id == s.animalId && it.ownerId == s.farmerId } != true) return
-  val input=NewBasicCare(s.animalId,s.title,s.description,s.date,s.draft);if(!careInputValid(input) || !s.draft.isValid())return
-  val ticket=formTicket;mutable.update{it.copy(busy=true,error=null)};scope.launch{
-   try{val result=repo.createCare(s.farmerId,input);ensureActive();if(ticket==formTicket)mutable.update{it.copy(busy=false,saved=result)}}
-   catch(e:CancellationException){throw e}catch(e:Exception){ensureActive();if(ticket==formTicket){val error=e as? AuthFailure ?: AuthFailure(AuthProblem.INVALID_RESPONSE);mutable.update{it.copy(busy=false,error=error,uncertain=error.isUncertainWrite())}}}
+  val input = NewBasicCare(s.animalId, s.title, s.description, s.date, s.draft)
+  val maxDate = maxDate()
+  if (!careInputValid(input, maxDate) || !s.draft.isValid(maxDate)) return
+  val ticket = formTicket
+  mutable.update { it.copy(busy = true) }
+  scope.launch {
+   try {
+    val result = repo.createCare(s.farmerId, input)
+    ensureActive()
+    if (ticket == formTicket) mutable.update { it.copy(busy = false, saved = result) }
+   } catch (e: CancellationException) {
+    throw e
+   } catch (e: Exception) {
+    ensureActive()
+    if (ticket == formTicket) {
+     val error = e as? AuthFailure ?: AuthFailure(AuthProblem.INVALID_RESPONSE)
+     mutable.update {
+      it.copy(busy = false, error = error, uncertain = error.isUncertainWrite(),
+       validationAttempt = if (error.status == 400) it.validationAttempt + 1 else it.validationAttempt)
+     }
+    }
+   }
   }
  }
  fun consumeSaved() {

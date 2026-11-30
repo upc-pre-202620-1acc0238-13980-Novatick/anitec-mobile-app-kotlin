@@ -50,7 +50,6 @@
     <string name="cl_care_hint">Escribe una indicación concreta para el ganadero</string>
     <string name="cl_date_hint">Seleccionar fecha</string>
     <string name="cl_name_error">Introduce un nombre de hasta 150 caracteres.</string>
-    <string name="cl_date_error">Selecciona una fecha válida que no sea futura.</string>
     <string name="cl_treatment_detail_error">Describe el tratamiento realizado.</string>
     <string name="cl_vaccine_notes_error">Usa hasta 4000 caracteres para las observaciones.</string>
     <string name="cl_care_content_error">Escribe una indicación de hasta 4000 caracteres.</string>
@@ -66,4 +65,22 @@
     <string name="cl_staging_unavailable">Tratamientos, vacunas y cuidados aún no están disponibles en este entorno. Puedes registrar la atención básica.</string>
     <string name="cl_item_uncertain">No se pudo confirmar el guardado. Consulta la lista actualizada antes de realizar otro intento.</string>
     <string name="cl_reconcile">Consultar historial del animal</string>
+    <string name="calendar_previous">Mes anterior</string>
+    <string name="calendar_next">Mes siguiente</string>
+    <string name="calendar_today">Hoy</string>
+    <string name="care_date_help">Selecciona el %1$s o una fecha anterior.</string>
+    <string name="care_date_required">Selecciona la fecha de atención.</string>
+    <string name="care_date_invalid">La fecha de atención no es válida.</string>
+    <string name="care_date_future">La fecha de atención no puede ser futura.</string>
+    <string name="care_title_required">El motivo es obligatorio.</string>
+    <string name="care_title_limit">El motivo admite hasta 150 caracteres.</string>
+    <string name="care_title_rejected">Revisa el motivo de la atención.</string>
+    <string name="care_description_required">La descripción es obligatoria.</string>
+    <string name="care_server_date">El servidor rechazó una fecha clínica. Revisa las fechas de la atención, tratamientos y vacunas.</string>
+    <string name="care_server_validation">El servidor rechazó algunos datos de la atención. Revisa los campos antes de guardar.</string>
+    <string name="care_save_network">Se perdió la conexión al intentar guardar.</string>
+    <string name="cl_name_required">El nombre es obligatorio.</string>
+    <string name="cl_treatment_date_error">La fecha del tratamiento no es válida. Elige una fecha permitida.</string>
+    <string name="cl_vaccine_date_error">La fecha de aplicación de la vacuna no es válida. Elige una fecha permitida.</string>
+    <string name="cl_component_rejected">Revisa los datos de este elemento.</string>
 </resources>

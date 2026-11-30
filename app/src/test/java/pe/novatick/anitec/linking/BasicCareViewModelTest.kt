@@ -3,6 +3,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.Test
 import org.junit.Assert.*
+import pe.novatick.anitec.R
+import java.time.Instant
+import java.util.TimeZone
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.*
 import pe.novatick.anitec.features.linking.presentation.*
@@ -197,6 +200,94 @@ class BasicCareViewModelTest {
   advanceUntilIdle()
   assertEquals(1, repo.calls)
   listOf(author, other, owner).forEach { it.close() }
+ }
+
+ @Test fun limaDateAtUserQaIsOneDayBehindUtcAndLabUsesEarlierLimit() {
+  val moment = Instant.parse("2026-11-30T01:02:00Z").toEpochMilli()
+  assertEquals("2026-11-29", civilDateAt(moment, TimeZone.getTimeZone("America/Bogota")))
+  assertEquals("2026-11-30", civilDateAt(moment, TimeZone.getTimeZone("UTC")))
+  val labLimit = clinicalDateLimit(moment, "America/Lima")
+  assertEquals("2026-11-29", labLimit)
+  assertEquals("2026-11-30", clinicalDateLimit(moment, "UTC"))
+  assertEquals("2026-11-30", clinicalDateLimit(moment, "Pacific/Kiritimati"))
+  assertNull(careDateIssue("2026-11-29", labLimit))
+  assertNull(careDateIssue("2026-11-28", labLimit))
+  assertEquals(CareDateIssue.FUTURE, careDateIssue("2026-11-30", labLimit))
+  assertFalse(CareTreatment("QA", "2026-11-30", "Test").isValid(labLimit))
+  assertFalse(CareVaccination("QA", "2026-11-30").isValid(labLimit))
+  assertNull(careDateIssue("2024-02-29", labLimit))
+  assertNull(careDateIssue("2026-01-31", labLimit))
+  assertEquals(CareDateIssue.INVALID, careDateIssue("2025-02-29", labLimit))
+  assertEquals(CareDateIssue.REQUIRED, careDateIssue("", labLimit))
+ }
+
+ @Test fun bothFormsDefaultToAllowedDayAndKeepIndependentComponentDates() = runTest {
+  val fake = object : Fake() { override val clinicalWritesEnabled = true }
+  val moment = Instant.parse("2026-11-30T01:02:00Z").toEpochMilli()
+  val vm = BasicCareViewModel(fake, Role.VETERINARIO, StandardTestDispatcher(testScheduler),
+   now = { moment }, maxDateAt = { clinicalDateLimit(it, "America/Lima") })
+  vm.begin("", "")
+  val default = minOf(civilDateAt(moment), "2026-11-29")
+  assertEquals(default, vm.state.value.date)
+  vm.begin("owner", "60000000-0000-4000-8000-000000000001")
+  assertEquals(default, vm.state.value.date)
+  vm.title("Control")
+  vm.description("QA")
+  assertTrue(vm.treatment(null, CareTreatment("Válido", "2026-11-29", "Control")))
+  assertTrue(vm.vaccination(null, CareVaccination("Válida", "2026-11-29")))
+  vm.date("2026-11-28")
+  vm.save()
+  advanceUntilIdle()
+  assertEquals(1, fake.calls)
+  assertEquals("2026-11-28", vm.state.value.saved!!.date)
+  assertEquals("2026-11-29", vm.state.value.draft.treatments.single().date)
+  assertEquals("2026-11-29", vm.state.value.draft.vaccinations.single().date)
+  vm.close()
+ }
+
+ @Test fun changingDateRevalidatesRowsAndAllowsIndependentCorrectionsBeforeOnePost() = runTest {
+  var maxDate = "2026-11-30"
+  val fake = object : Fake() { override val clinicalWritesEnabled = true }
+  val vm = BasicCareViewModel(fake, Role.VETERINARIO, StandardTestDispatcher(testScheduler), maxDateAt = { maxDate })
+  fill(vm)
+  assertTrue(vm.treatment(null, CareTreatment("Detalle", "2026-11-30", "Limpieza")))
+  assertTrue(vm.vaccination(null, CareVaccination("Vacuna", "2026-11-30")))
+  assertTrue(vm.draftCareItem(null, "Monitorear"))
+  vm.date("2026-11-29")
+  maxDate = "2026-11-29"
+  vm.save()
+  advanceUntilIdle()
+  assertEquals(0, fake.calls)
+  assertEquals(
+   mapOf("treatments[0]" to R.string.cl_treatment_date_error, "vaccinations[0]" to R.string.cl_vaccine_date_error),
+   careFormErrors(vm.state.value, maxDate),
+  )
+  assertTrue(vm.treatment(0, CareTreatment("Detalle", "2026-11-29", "Limpieza")))
+  assertEquals(setOf("vaccinations[0]"), careFormErrors(vm.state.value, maxDate).keys)
+  assertTrue(vm.vaccination(0, CareVaccination("Vacuna", "2026-11-29")))
+  assertTrue(careFormErrors(vm.state.value, maxDate).isEmpty())
+  vm.save()
+  vm.save()
+  advanceUntilIdle()
+  assertEquals(1, fake.calls)
+  assertEquals(listOf("Monitorear"), vm.state.value.draft.careItems)
+  vm.close()
+ }
+
+ @Test fun validationIssuesAreSpecificForRequiredFieldsLimitsAndServerRows() {
+  val base = BasicCareState(animalId = "60000000-0000-4000-8000-000000000001",
+   date = "2026-11-30", title = "x".repeat(151))
+  assertEquals(
+   mapOf("attentionDate" to R.string.care_date_future, "title" to R.string.care_title_limit,
+    "description" to R.string.care_description_required),
+   careFormErrors(base, "2026-11-29"),
+  )
+  assertEquals(R.string.care_title_required, careFormErrors(base.copy(title = ""), "2026-11-29")["title"])
+  val rejection = AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR",
+   listOf("vaccinations[1].appliedDate" to "no puede ser futura"))
+  val input = base.copy(date = "2026-11-29", title = "Control", description = "QA", error = rejection,
+   draft = ClinicalDraft(vaccinations = List(2) { CareVaccination("Vacuna", "2026-11-29") }))
+  assertEquals(mapOf("vaccinations[1]" to R.string.cl_vaccine_date_error), careFormErrors(input, "2026-11-29"))
  }
 
 }

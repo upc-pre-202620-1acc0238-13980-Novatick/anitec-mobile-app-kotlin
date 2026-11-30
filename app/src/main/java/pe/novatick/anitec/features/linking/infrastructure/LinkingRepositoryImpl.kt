@@ -70,7 +70,8 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
  override suspend fun createCare(farmerId: String, input: NewBasicCare) = mapped {
   val me = role(Role.VETERINARIO)
   val draft = input.draft
-  if (!careInputValid(input) || !draft.isValid()) throw AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR")
+  val maxDate = clinicalDateLimit()
+  if (!careInputValid(input, maxDate) || !draft.isValid(maxDate)) throw AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR")
   if (!draft.isEmpty && !clinicalWritesEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
   animal(farmerId, input.animalId)
   checkClinicalIdentity(me)

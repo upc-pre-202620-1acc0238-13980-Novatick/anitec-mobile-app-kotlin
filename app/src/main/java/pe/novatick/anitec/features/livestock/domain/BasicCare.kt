@@ -1,4 +1,6 @@
 package pe.novatick.anitec.features.livestock.domain
+
+import pe.novatick.anitec.BuildConfig
 import java.text.SimpleDateFormat
 import java.text.ParsePosition
 import java.util.*
@@ -28,12 +30,34 @@ data class ClinicalDraft(
  val isEmpty: Boolean get() = treatments.isEmpty() && vaccinations.isEmpty() && careItems.isEmpty()
 }
 
-internal fun clinicalToday(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
- timeZone = TimeZone.getTimeZone("UTC")
-}.format(Date())
+internal fun civilDateAt(epochMillis: Long, zone: TimeZone = TimeZone.getDefault()): String =
+ SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }.format(Date(epochMillis))
 
-internal fun componentDateValid(date: String, today: String = clinicalToday()): Boolean =
- validCareDate(date) && date <= today
+// On the lab the request validator uses the Lima JVM date. The domain also enforces UTC.
+internal fun clinicalDateLimit(
+ epochMillis: Long = System.currentTimeMillis(),
+ validationZone: String = if (BuildConfig.API_ENVIRONMENT == "LAB") "America/Lima" else "UTC",
+): String = minOf(
+ civilDateAt(epochMillis, TimeZone.getTimeZone(validationZone)),
+ civilDateAt(epochMillis, TimeZone.getTimeZone("UTC")),
+)
+
+internal enum class CareDateIssue { REQUIRED, INVALID, FUTURE }
+internal fun careDateIssue(date: String, maxDate: String): CareDateIssue? = when {
+ date.isBlank() -> CareDateIssue.REQUIRED
+ !validCareDate(date) -> CareDateIssue.INVALID
+ date > maxDate -> CareDateIssue.FUTURE
+ else -> null
+}
+
+internal enum class CareTitleIssue { REQUIRED, TOO_LONG }
+internal fun careTitleIssue(title: String): CareTitleIssue? = when {
+ title.isBlank() -> CareTitleIssue.REQUIRED
+ title.length > 150 -> CareTitleIssue.TOO_LONG
+ else -> null
+}
+
+internal fun componentDateValid(date: String, today: String): Boolean = careDateIssue(date, today) == null
 
 internal fun careItemValid(content: String): Boolean = content.isNotBlank() && content.length <= 4000
 
@@ -43,7 +67,7 @@ internal fun CareTreatment.isValid(today: String): Boolean =
 internal fun CareVaccination.isValid(today: String): Boolean =
  name.isNotBlank() && name.length <= 150 && (observations?.length ?: 0) <= 4000 && componentDateValid(date, today)
 
-internal fun ClinicalDraft.isValid(today: String = clinicalToday()): Boolean =
+internal fun ClinicalDraft.isValid(today: String = clinicalDateLimit()): Boolean =
  treatments.all { it.isValid(today) } && vaccinations.all { it.isValid(today) } &&
  careItems.size <= MAX_CARE_ITEMS && careItems.all(::careItemValid)
 data class CareInstructions(val content: String, val authorName: String?, val updatedAt: String?)
@@ -62,6 +86,9 @@ fun validCareDate(value:String):Boolean {
  val parser=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply{isLenient=false;timeZone=TimeZone.getTimeZone("UTC")};val pos=ParsePosition(0)
  return value.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) && parser.parse(value,pos)!=null && pos.index==value.length
 }
-fun careInputValid(input:NewBasicCare,today:String=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date()))=
- runCatching{UUID.fromString(input.animalId).toString()==input.animalId.lowercase(Locale.ROOT)}.getOrDefault(false) &&
- input.title.isNotBlank() && input.title.length<=150 && input.description.isNotBlank() && validCareDate(input.date) && input.date<=today
+internal fun careAnimalIdValid(id: String): Boolean =
+ runCatching { UUID.fromString(id).toString() == id.lowercase(Locale.ROOT) }.getOrDefault(false)
+
+fun careInputValid(input: NewBasicCare, today: String = clinicalDateLimit()): Boolean =
+ careAnimalIdValid(input.animalId) && careTitleIssue(input.title) == null && input.description.isNotBlank() &&
+ careDateIssue(input.date, today) == null
