@@ -22,6 +22,17 @@ data class CareItem(
 
 internal const val MAX_CARE_ITEMS = 50
 
+internal object ClinicalTextLimits {
+ const val SHORT = 150
+ const val ATTENTION_DESCRIPTION = 2000 // Interface limit. The API stores TEXT.
+ const val TREATMENT_DESCRIPTION = 1000 // Interface limit. The API stores TEXT.
+ const val VACCINATION_NOTES = 4000
+ const val CARE_CONTENT = 4000
+
+ fun acceptsEdit(previous: String, proposed: String, max: Int): Boolean =
+  proposed.length <= max || proposed.length < previous.length
+}
+
 data class ClinicalDraft(
  val treatments: List<CareTreatment> = emptyList(),
  val vaccinations: List<CareVaccination> = emptyList(),
@@ -53,19 +64,21 @@ internal fun careDateIssue(date: String, maxDate: String): CareDateIssue? = when
 internal enum class CareTitleIssue { REQUIRED, TOO_LONG }
 internal fun careTitleIssue(title: String): CareTitleIssue? = when {
  title.isBlank() -> CareTitleIssue.REQUIRED
- title.length > 150 -> CareTitleIssue.TOO_LONG
+ title.length > ClinicalTextLimits.SHORT -> CareTitleIssue.TOO_LONG
  else -> null
 }
 
 internal fun componentDateValid(date: String, today: String): Boolean = careDateIssue(date, today) == null
 
-internal fun careItemValid(content: String): Boolean = content.isNotBlank() && content.length <= 4000
+internal fun careItemValid(content: String): Boolean = content.isNotBlank() && content.length <= ClinicalTextLimits.CARE_CONTENT
 
 internal fun CareTreatment.isValid(today: String): Boolean =
- !name.isNullOrBlank() && name.length <= 150 && description.isNotBlank() && componentDateValid(date, today)
+ !name.isNullOrBlank() && name.length <= ClinicalTextLimits.SHORT && description.isNotBlank() &&
+ description.length <= ClinicalTextLimits.TREATMENT_DESCRIPTION && componentDateValid(date, today)
 
 internal fun CareVaccination.isValid(today: String): Boolean =
- name.isNotBlank() && name.length <= 150 && (observations?.length ?: 0) <= 4000 && componentDateValid(date, today)
+ name.isNotBlank() && name.length <= ClinicalTextLimits.SHORT &&
+ (observations?.length ?: 0) <= ClinicalTextLimits.VACCINATION_NOTES && componentDateValid(date, today)
 
 internal fun ClinicalDraft.isValid(today: String = clinicalDateLimit()): Boolean =
  treatments.all { it.isValid(today) } && vaccinations.all { it.isValid(today) } &&
@@ -91,4 +104,5 @@ internal fun careAnimalIdValid(id: String): Boolean =
 
 fun careInputValid(input: NewBasicCare, today: String = clinicalDateLimit()): Boolean =
  careAnimalIdValid(input.animalId) && careTitleIssue(input.title) == null && input.description.isNotBlank() &&
+ input.description.length <= ClinicalTextLimits.ATTENTION_DESCRIPTION &&
  careDateIssue(input.date, today) == null

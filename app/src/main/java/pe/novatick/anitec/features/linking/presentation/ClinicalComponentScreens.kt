@@ -4,21 +4,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pe.novatick.anitec.R
@@ -157,11 +152,13 @@ private fun ClinicalEditor(
  var choosingDate by rememberSaveable { mutableStateOf(false) }
  val nameIssue = if (kind == ClinicalEntry.CARE) null else careTitleIssue(name)
  val dateValid = kind == ClinicalEntry.CARE || componentDateValid(date, maxDate)
- val contentValid = when (kind) {
-  ClinicalEntry.TREATMENT -> content.isNotBlank()
-  ClinicalEntry.VACCINE -> content.length <= 4000
-  ClinicalEntry.CARE -> careItemValid(content)
+ val contentMax = when (kind) {
+  ClinicalEntry.TREATMENT -> ClinicalTextLimits.TREATMENT_DESCRIPTION
+  ClinicalEntry.VACCINE -> ClinicalTextLimits.VACCINATION_NOTES
+  ClinicalEntry.CARE -> ClinicalTextLimits.CARE_CONTENT
  }
+ val contentRequired = kind != ClinicalEntry.VACCINE
+ val contentValid = content.length <= contentMax && (!contentRequired || content.isNotBlank())
  VisitOverlay(stringResource(kind.title), dismiss, locked = busy, tag = "cl_modal_" + kind.tag, actions = {
   Button(
    dismiss, Modifier.weight(1f).heightIn(min = 48.dp).testTag("cl_cancel"), enabled = !busy,
@@ -175,14 +172,11 @@ private fun ClinicalEditor(
  }) {
   if (kind != ClinicalEntry.CARE) {
    val treatment = kind == ClinicalEntry.TREATMENT
-   AnimalField(
+   ClinicalTextField(
     name, { name = it }, stringResource(if (treatment) R.string.cl_treatment_name else R.string.cl_vaccine_name),
-    "", "cl_name", if (attempted) when (nameIssue) {
-     CareTitleIssue.REQUIRED -> stringResource(R.string.cl_name_required)
-     CareTitleIssue.TOO_LONG -> stringResource(R.string.cl_name_error)
-     null -> null
-    } else null,
-    !busy, placeholder = stringResource(if (treatment) R.string.cl_treatment_hint else R.string.cl_vaccine_hint),
+    stringResource(if (treatment) R.string.cl_treatment_hint else R.string.cl_vaccine_hint),
+    "cl_name", ClinicalTextLimits.SHORT, !busy,
+    if (attempted && nameIssue == CareTitleIssue.REQUIRED) stringResource(R.string.cl_name_required) else null,
    )
    val dateLabel = stringResource(if (treatment) R.string.cl_treatment_date else R.string.cl_vaccine_date)
    val dateError = if (attempted && !dateValid) {
@@ -200,25 +194,13 @@ private fun ClinicalEditor(
    ClinicalEntry.VACCINE -> R.string.cl_vaccine_notes_hint
    ClinicalEntry.CARE -> R.string.cl_care_hint
   })
-  LsText(label, size = 12)
-  BasicTextField(
-   content, { content = it }, enabled = !busy, minLines = 3, maxLines = 5,
-   textStyle = TextStyle(fontFamily = Poppins, fontSize = 12.sp, color = LivestockVisuals.Ink),
-   cursorBrush = SolidColor(kind.accent),
-   modifier = Modifier.fillMaxWidth().heightIn(min = 86.dp).background(LivestockVisuals.Pale, RoundedCornerShape(13.dp))
-    .padding(13.dp).testTag("cl_content").semantics { contentDescription = label },
-   decorationBox = { field ->
-    Box { if (content.isEmpty()) LsText(placeholder, size = 12, color = NeutralSlate); field() }
-   },
+  val contentIssue = if (attempted && contentRequired && content.isBlank()) {
+   stringResource(if (kind == ClinicalEntry.TREATMENT) R.string.cl_treatment_detail_error else R.string.cl_care_content_required)
+  } else null
+  ClinicalTextField(
+   content, { content = it }, label, placeholder, "cl_content", contentMax, !busy, contentIssue,
+   multiline = true, interfaceLimit = kind == ClinicalEntry.TREATMENT, accent = kind.accent,
   )
-  if (attempted && !contentValid) {
-   val message = when (kind) {
-    ClinicalEntry.TREATMENT -> R.string.cl_treatment_detail_error
-    ClinicalEntry.VACCINE -> R.string.cl_vaccine_notes_error
-    ClinicalEntry.CARE -> R.string.cl_care_content_error
-   }
-   LsText(stringResource(message), size = 11, color = MaterialTheme.colorScheme.error)
-  }
   error?.let { LsNotice(it, true) }
   if (busy) LsLoading(stringResource(R.string.lk_loading))
  }

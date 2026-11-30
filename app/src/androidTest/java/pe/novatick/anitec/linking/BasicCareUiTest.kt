@@ -2,6 +2,8 @@ package pe.novatick.anitec.linking
 import android.content.res.Configuration
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -199,19 +201,22 @@ class BasicCareUiTest {
   compose.onNodeWithText(text(R.string.care_description_required)).assertExists()
   compose.runOnIdle { assertEquals(0, repo.posts) }
 
-  compose.onNodeWithTag("care_title").performScrollTo().performTextInput("x".repeat(151))
-  compose.onNodeWithText(text(R.string.care_title_limit)).assertExists()
+  compose.onNodeWithTag("care_title").performScrollTo().performTextInput("á".repeat(150))
+  compose.onNodeWithTag("care_title_count").assertTextEquals("150/150")
+  compose.onNodeWithTag("care_title").performTextInput("ñ")
+  val rejected = context.getString(R.string.cl_text_rejected, 150)
+  compose.onNodeWithText(rejected).assertExists()
+  compose.onNodeWithTag("care_title_count").assertTextEquals("150/150")
   compose.onNodeWithTag("care_description").performScrollTo().performTextInput("QA datos ficticios")
   androidx.test.espresso.Espresso.closeSoftKeyboard()
   tap("cl_add_instruction")
   compose.onNodeWithTag("cl_content").performTextInput("Texto conservado")
   compose.onNodeWithTag("cl_apply").performClick()
-  tap("care_save")
-  compose.onNodeWithText(text(R.string.care_title_limit)).assertIsDisplayed()
+  compose.onNodeWithTag("care_title_count").assertTextEquals("150/150")
   compose.runOnIdle { assertEquals(0, repo.posts) }
 
   compose.onNodeWithTag("care_title").performScrollTo().performTextReplacement("Control QA")
-  compose.onNodeWithText(text(R.string.care_title_limit)).assertDoesNotExist()
+  compose.onNodeWithText(rejected).assertDoesNotExist()
   androidx.test.espresso.Espresso.closeSoftKeyboard()
   tap("care_date")
   val today = minOf(civilDateAt(System.currentTimeMillis()), clinicalDateLimit())
@@ -265,6 +270,27 @@ class BasicCareUiTest {
   compose.onNodeWithTag("calendar_cancel").performClick()
   compose.onNodeWithTag("calendar_month").assertDoesNotExist()
   compose.runOnIdle { assertEquals("2024-02-29", committed) }
+ }
+
+ @OptIn(ExperimentalTestApi::class)
+ @Test fun englishCounterRejectsAnOverlongClipboardPasteWithoutChangingText() {
+  lateinit var clipboard: ClipboardManager
+  open("en") {
+   clipboard = LocalClipboardManager.current
+   var value by remember { mutableStateOf("áñ") }
+   ClinicalTextField(value, { value = it }, "Clinical details", "Details", "limited", 5, true, null, multiline = true)
+  }
+  compose.onNodeWithTag("limited_count").assertTextEquals("2/5")
+  compose.runOnIdle { clipboard.setText(AnnotatedString("abcdef")) }
+  compose.onNodeWithTag("limited").performClick().performKeyInput {
+   withKeyDown(Key.CtrlLeft) { pressKey(Key.V) }
+  }
+  compose.onNodeWithText(context.getString(R.string.cl_text_rejected, 5)).assertExists()
+  compose.onNodeWithTag("limited_count").assertTextEquals("2/5")
+  compose.runOnIdle { clipboard.setText(AnnotatedString("éñü")) }
+  compose.onNodeWithTag("limited").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+  compose.onNodeWithTag("limited_count").assertTextEquals("5/5")
+  compose.onNodeWithText(context.getString(R.string.cl_text_rejected, 5)).assertDoesNotExist()
  }
 
 }

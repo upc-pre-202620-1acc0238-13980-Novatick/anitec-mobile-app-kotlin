@@ -290,4 +290,29 @@ class BasicCareViewModelTest {
   assertEquals(mapOf("vaccinations[1]" to R.string.cl_vaccine_date_error), careFormErrors(input, "2026-11-29"))
  }
 
+ @Test fun clinicalTextBoundariesPreserveExistingTextAndMatchWriteValidation() {
+  val text = "á".repeat(150)
+  val limits = ClinicalTextLimits
+  assertTrue(limits.acceptsEdit("", text, limits.SHORT))
+  assertFalse(limits.acceptsEdit(text, text + "ñ", limits.SHORT))
+  assertFalse(limits.acceptsEdit("nota", "é".repeat(2001), limits.ATTENTION_DESCRIPTION))
+  assertTrue(limits.acceptsEdit("x".repeat(2002), "x".repeat(2001), limits.ATTENTION_DESCRIPTION))
+  assertFalse(limits.acceptsEdit("x".repeat(2001), "x".repeat(2002), limits.ATTENTION_DESCRIPTION))
+  val day = "2026-11-29"
+  val input = NewBasicCare("60000000-0000-4000-8000-000000000001", text, "á".repeat(2000), day)
+  assertTrue(careInputValid(input, day))
+  assertFalse(careInputValid(input.copy(description = input.description + "ñ"), day))
+  assertFalse(careInputValid(input.copy(description = " "), day))
+  val treatment = CareTreatment("é".repeat(1000), day, text)
+  assertTrue(treatment.isValid(day))
+  assertFalse(treatment.copy(description = treatment.description + "ñ").isValid(day))
+  val vaccine = CareVaccination(text, day, "ü".repeat(4000))
+  assertTrue(vaccine.isValid(day))
+  assertTrue(vaccine.copy(observations = null).isValid(day))
+  assertFalse(vaccine.copy(observations = vaccine.observations + "ñ").isValid(day))
+  assertTrue(careItemValid("ñ".repeat(4000)))
+  assertFalse(careItemValid("ñ".repeat(4001)))
+  assertFalse(careItemValid(""))
+ }
+
 }

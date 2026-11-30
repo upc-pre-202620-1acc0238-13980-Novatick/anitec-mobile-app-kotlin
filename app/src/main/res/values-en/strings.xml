@@ -49,9 +49,7 @@
     <string name="cl_care_content">Care instruction</string>
     <string name="cl_care_hint">Write a specific instruction for the farmer</string>
     <string name="cl_date_hint">Select a date</string>
-    <string name="cl_name_error">Enter a name of up to 150 characters.</string>
     <string name="cl_treatment_detail_error">Describe the treatment performed.</string>
-    <string name="cl_vaccine_notes_error">Use up to 4,000 characters for notes.</string>
     <string name="cl_care_content_error">Enter an instruction of up to 4,000 characters.</string>
     <string name="cl_care_limit">You can add up to %1$d care instructions per visit record.</string>
     <string name="cl_edit">Edit</string>
@@ -83,4 +81,11 @@
     <string name="cl_treatment_date_error">The treatment date is invalid. Choose an allowed date.</string>
     <string name="cl_vaccine_date_error">The vaccination date is invalid. Choose an allowed date.</string>
     <string name="cl_component_rejected">Check the details for this item.</string>
+    <string name="cl_text_rejected">The change exceeds the %1$d-character limit. Your previous text was kept.</string>
+    <string name="cl_text_over_limit">Shorten the text to %1$d characters to save.</string>
+    <string name="cl_text_interface_limit">App limit</string>
+    <string name="cl_text_count">%1$d/%2$d</string>
+    <string name="cl_text_count_accessible">%1$d of %2$d characters</string>
+    <string name="cl_text_adjust">Shorten the text to the displayed limit.</string>
+    <string name="cl_care_content_required">A care instruction is required.</string>
 </resources>

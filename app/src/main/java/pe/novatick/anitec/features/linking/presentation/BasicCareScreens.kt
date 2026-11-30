@@ -6,12 +6,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.*
@@ -19,7 +17,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.*
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.AuthProblem
@@ -137,33 +134,18 @@ fun BasicCareForm(
    errors["attentionDate"]?.let { stringResource(it) }, scrollToField("attentionDate"),
   ) { picker = true }
   Column(scrollToField("title")) {
-   AnimalField(
-    s.title, vm::title, stringResource(R.string.care_reason), "", "care_title",
-    errors["title"]?.let { stringResource(it) }, !locked,
-    placeholder = stringResource(R.string.care_reason_hint),
+   ClinicalTextField(
+    s.title, vm::title, stringResource(R.string.care_reason), stringResource(R.string.care_reason_hint),
+    "care_title", ClinicalTextLimits.SHORT, !locked, errors["title"]?.let { stringResource(it) },
    )
   }
-  val descriptionLabel = stringResource(R.string.care_description)
-  val descriptionError = errors["description"]?.let { stringResource(it) }
-  Column(scrollToField("description"), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-   LsText(descriptionLabel, size = 12)
-   BasicTextField(
-    s.description, vm::description, enabled = !locked,
-    textStyle = TextStyle(fontFamily = Poppins, fontSize = 12.sp, color = LivestockVisuals.Ink),
-    cursorBrush = SolidColor(PrimaryGreen),
-    modifier = Modifier.fillMaxWidth().heightIn(min = 86.dp).background(LivestockVisuals.Pale, RoundedCornerShape(13.dp))
-     .padding(13.dp).testTag("care_description").semantics {
-      contentDescription = descriptionLabel
-      if (descriptionError != null) error(descriptionError)
-     },
-    decorationBox = { editor ->
-     Box {
-      if (s.description.isEmpty()) LsText(stringResource(R.string.care_description_hint), size = 12, color = NeutralSlate)
-      editor()
-     }
-    },
+  Column(scrollToField("description")) {
+   ClinicalTextField(
+    s.description, vm::description, stringResource(R.string.care_description),
+    stringResource(R.string.care_description_hint), "care_description",
+    ClinicalTextLimits.ATTENTION_DESCRIPTION, !locked, errors["description"]?.let { stringResource(it) },
+    multiline = true, interfaceLimit = true,
    )
-   descriptionError?.let { CareFieldError(it) }
   }
   ClinicalDraftFields(vm, s.draft, s.date, maxDate, locked, errors, scrollToField)
   s.error?.let { error ->
@@ -206,7 +188,10 @@ internal fun careFormErrors(state: BasicCareState, maxDate: String): Map<String,
   CareTitleIssue.TOO_LONG -> put("title", R.string.care_title_limit)
   null -> if ("title" in rejected) put("title", R.string.care_title_rejected)
  }
- if (state.description.isBlank() || "description" in rejected) put("description", R.string.care_description_required)
+ when {
+  state.description.isBlank() || "description" in rejected -> put("description", R.string.care_description_required)
+  state.description.length > ClinicalTextLimits.ATTENTION_DESCRIPTION -> put("description", R.string.cl_text_adjust)
+ }
  state.draft.treatments.forEachIndexed { index, item ->
   val key = "treatments[" + index + "]"
   when {

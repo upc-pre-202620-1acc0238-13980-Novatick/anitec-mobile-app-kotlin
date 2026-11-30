@@ -49,9 +49,7 @@
     <string name="cl_care_content">Indicación de cuidado</string>
     <string name="cl_care_hint">Escribe una indicación concreta para el ganadero</string>
     <string name="cl_date_hint">Seleccionar fecha</string>
-    <string name="cl_name_error">Introduce un nombre de hasta 150 caracteres.</string>
     <string name="cl_treatment_detail_error">Describe el tratamiento realizado.</string>
-    <string name="cl_vaccine_notes_error">Usa hasta 4000 caracteres para las observaciones.</string>
     <string name="cl_care_content_error">Escribe una indicación de hasta 4000 caracteres.</string>
     <string name="cl_care_limit">Puedes añadir hasta %1$d cuidados por atención.</string>
     <string name="cl_edit">Editar</string>
@@ -83,4 +81,11 @@
     <string name="cl_treatment_date_error">La fecha del tratamiento no es válida. Elige una fecha permitida.</string>
     <string name="cl_vaccine_date_error">La fecha de aplicación de la vacuna no es válida. Elige una fecha permitida.</string>
     <string name="cl_component_rejected">Revisa los datos de este elemento.</string>
+    <string name="cl_text_rejected">El cambio supera el máximo de %1$d caracteres. Se conservó el texto anterior.</string>
+    <string name="cl_text_over_limit">Reduce el texto a %1$d caracteres para guardar.</string>
+    <string name="cl_text_interface_limit">Límite de la app</string>
+    <string name="cl_text_count">%1$d/%2$d</string>
+    <string name="cl_text_count_accessible">%1$d de %2$d caracteres</string>
+    <string name="cl_text_adjust">Reduce el texto al límite indicado.</string>
+    <string name="cl_care_content_required">La indicación de cuidado es obligatoria.</string>
 </resources>
