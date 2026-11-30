@@ -10,13 +10,86 @@ import java.util.*
 
 data class BasicCareState(val animalId:String="",val farmerId:String="",val title:String="",val description:String="",val date:String="",
  val attempted:Boolean=false,val busy:Boolean=false,val uncertain:Boolean=false,val error:AuthFailure?=null,val saved:BasicCare?=null,
- val detail:BasicCare?=null,val reading:Boolean=false,val readError:AuthFailure?=null,val readTarget:Pair<String,String>?=null)
+ val detail:BasicCare?=null,val reading:Boolean=false,val readError:AuthFailure?=null,val readTarget:Pair<String,String>?=null,
+ val draft: ClinicalDraft = ClinicalDraft(),
+)
 data class CareSelection(
  val farmers: LinkRead<List<LinkedFarmer>> = LinkRead(),
  val inventory: LinkRead<Inventory> = LinkRead(),
 )
 
-class BasicCareViewModel(private val repo:LinkingRepository,private val role:Role,dispatcher:CoroutineDispatcher=Dispatchers.Main.immediate){
+internal data class CareItemsState(
+ val target: Pair<String, String>? = null,
+ val result: LinkRead<List<CareItem>> = LinkRead(),
+ val canAdd: Boolean = false,
+ val adding: Boolean = false,
+ val uncertain: Boolean = false,
+ val addError: AuthFailure? = null,
+)
+
+class BasicCareViewModel(
+ private val repo: LinkingRepository,
+ private val role: Role,
+ dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+ private val profileId: String? = null,
+) {
+ val clinicalWritesEnabled: Boolean get() = role == Role.VETERINARIO && repo.clinicalWritesEnabled
+ internal val farmerReadOnly: Boolean get() = role == Role.GANADERO
+
+ private val careItemsState = MutableStateFlow(CareItemsState())
+ internal val careItems = careItemsState.asStateFlow()
+ private var itemsRequest: Job? = null
+ private val uncertainItems = mutableSetOf<String>()
+
+ internal fun readCareItems(animalId: String, attentionId: String) {
+  if (!job.isActive || careItemsState.value.adding) return
+  itemsRequest?.cancel()
+  val target = animalId to attentionId
+  val uncertain = attentionId in uncertainItems
+  careItemsState.value = CareItemsState(target, LinkRead(loading = true), uncertain = uncertain)
+  itemsRequest = scope.launch {
+   var canAdd = false
+   val result = readSelection {
+    val detail = repo.care(attentionId, animalId)
+    if (detail.version == null) throw AuthFailure(AuthProblem.SERVER, 404)
+    canAdd = clinicalWritesEnabled && profileId == detail.veterinarianId
+    repo.careItems(attentionId)
+   }
+   ensureActive()
+   careItemsState.value = CareItemsState(target, result, canAdd && result.value != null, uncertain = uncertain)
+  }
+ }
+
+ internal fun addCareItem(content: String) {
+  val current = careItemsState.value
+  val (animalId, attentionId) = current.target ?: return
+  if (!job.isActive || !current.canAdd || current.adding || current.uncertain || !careItemValid(content)) return
+  careItemsState.value = current.copy(adding = true, addError = null)
+  scope.launch {
+   val result = readSelection { repo.addCareItem(attentionId, animalId, content) }
+   ensureActive()
+   val error = result.error
+   if (error == null) {
+    careItemsState.update { it.copy(adding = false) }
+    readCareItems(animalId, attentionId)
+   } else {
+    val uncertain = error.isUncertainWrite()
+    if (uncertain) uncertainItems.add(attentionId)
+    val accessLost = error.status in setOf(401, 403, 404) ||
+     error.problem in setOf(AuthProblem.UNAUTHORIZED, AuthProblem.FORBIDDEN, AuthProblem.RELOGIN)
+    careItemsState.update {
+     it.copy(
+      adding = false, uncertain = uncertain, canAdd = !accessLost,
+      result = if (accessLost) LinkRead(error = error) else it.result, addError = error,
+     )
+    }
+   }
+  }
+ }
+
+ private fun AuthFailure.isUncertainWrite(): Boolean =
+  problem in setOf(AuthProblem.NETWORK, AuthProblem.INVALID_RESPONSE) || status >= 500
+
  data class History(val animalId: String? = null, val result: LinkRead<List<CareSummary>> = LinkRead())
 
  private val historyState = MutableStateFlow(History())
@@ -54,6 +127,8 @@ class BasicCareViewModel(private val repo:LinkingRepository,private val role:Rol
   mutable.value = BasicCareState()
   historyState.value = History()
   selectionState.value = CareSelection()
+  careItemsState.value = CareItemsState()
+  uncertainItems.clear()
  }
 
  fun begin(farmer: String, animal: String) {
@@ -118,14 +193,45 @@ class BasicCareViewModel(private val repo:LinkingRepository,private val role:Rol
  }
  private fun edit(change:(BasicCareState)->BasicCareState){if(job.isActive && !state.value.busy && !state.value.uncertain)mutable.update{change(it).copy(error=null)}}
  fun title(value:String)=edit{it.copy(title=value)};fun description(value:String)=edit{it.copy(description=value)};fun date(value:String)=edit{it.copy(date=value)}
+ internal fun treatment(index: Int?, value: CareTreatment): Boolean =
+  updateDraft { it.copy(treatments = it.treatments.withEntry(index, value)) }
+
+ internal fun vaccination(index: Int?, value: CareVaccination): Boolean =
+  updateDraft { it.copy(vaccinations = it.vaccinations.withEntry(index, value)) }
+
+ internal fun draftCareItem(index: Int?, value: String): Boolean =
+  updateDraft { it.copy(careItems = it.careItems.withEntry(index, value)) }
+
+ internal fun removeTreatment(index: Int) { updateDraft { it.copy(treatments = it.treatments.withoutEntry(index)) } }
+
+ internal fun removeVaccination(index: Int) { updateDraft { it.copy(vaccinations = it.vaccinations.withoutEntry(index)) } }
+
+ internal fun removeCareItem(index: Int) { updateDraft { it.copy(careItems = it.careItems.withoutEntry(index)) } }
+
+ private fun updateDraft(change: (ClinicalDraft) -> ClinicalDraft): Boolean {
+  if (!clinicalWritesEnabled || !canEditForm()) return false
+  val draft = change(state.value.draft)
+  if (!draft.isValid()) return false
+  mutable.update { it.copy(draft = draft, error = null) }
+  return true
+ }
+
+ private fun <T> List<T>.withEntry(index: Int?, value: T): List<T> = when (index) {
+  null -> this + value
+  in indices -> toMutableList().apply { set(index, value) }
+  else -> this
+ }
+
+ private fun <T> List<T>.withoutEntry(index: Int): List<T> = filterIndexed { position, _ -> position != index }
+
  fun save(){val s=state.value;if(!job.isActive || s.busy || s.uncertain || s.saved!=null)return
   mutable.update{it.copy(attempted=true)};if(role!=Role.VETERINARIO){mutable.update{it.copy(error=AuthFailure(AuthProblem.FORBIDDEN,403))};return}
   if (selectingTarget &&
       selection.value.inventory.value?.content?.any { it.id == s.animalId && it.ownerId == s.farmerId } != true) return
-  val input=NewBasicCare(s.animalId,s.title,s.description,s.date);if(!careInputValid(input))return
+  val input=NewBasicCare(s.animalId,s.title,s.description,s.date,s.draft);if(!careInputValid(input) || !s.draft.isValid())return
   val ticket=formTicket;mutable.update{it.copy(busy=true,error=null)};scope.launch{
    try{val result=repo.createCare(s.farmerId,input);ensureActive();if(ticket==formTicket)mutable.update{it.copy(busy=false,saved=result)}}
-   catch(e:CancellationException){throw e}catch(e:Exception){ensureActive();if(ticket==formTicket){val error=e as? AuthFailure ?: AuthFailure(AuthProblem.INVALID_RESPONSE);mutable.update{it.copy(busy=false,error=error,uncertain=error.problem in listOf(AuthProblem.NETWORK,AuthProblem.INVALID_RESPONSE) || error.status>=500)}}}
+   catch(e:CancellationException){throw e}catch(e:Exception){ensureActive();if(ticket==formTicket){val error=e as? AuthFailure ?: AuthFailure(AuthProblem.INVALID_RESPONSE);mutable.update{it.copy(busy=false,error=error,uncertain=error.isUncertainWrite())}}}
   }
  }
  fun consumeSaved() {

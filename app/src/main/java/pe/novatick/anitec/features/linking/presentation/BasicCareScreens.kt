@@ -53,6 +53,7 @@ fun BasicCareForm(
  animal: String = "",
  animalContext: AnimalDetail? = null,
  back: () -> Unit,
+ reconcile: ((String, String) -> Unit)? = null,
  saved: (String, String) -> Unit,
 ) {
  val s by vm.state.collectAsState()
@@ -154,8 +155,14 @@ fun BasicCareForm(
    },
   )
   if (s.attempted && s.description.isBlank()) LsText(stringResource(R.string.care_invalid), size = 11, color = MaterialTheme.colorScheme.error)
+  ClinicalDraftFields(vm, s.draft, locked)
   s.error?.let { LsNotice(animalFailureText(it), true) }
-  if (s.uncertain) LsNotice(stringResource(R.string.care_uncertain), true)
+  if (s.uncertain) {
+   LsNotice(stringResource(R.string.care_uncertain), true)
+   if (reconcile != null && s.farmerId.isNotEmpty() && s.animalId.isNotEmpty()) {
+    LsAction(stringResource(R.string.cl_reconcile), { reconcile(s.farmerId, s.animalId) })
+   }
+  }
   if (s.busy) LsLoading(stringResource(R.string.lk_loading))
   LsAction(stringResource(R.string.care_save), vm::save, Modifier.fillMaxWidth().testTag("care_save"),
    primary = true, enabled = !locked && s.saved == null,
@@ -163,19 +170,17 @@ fun BasicCareForm(
  }
 }
 
-@Composable fun BasicCareDetail(vm:BasicCareViewModel,animal:String,id:String,animalInfo:AnimalDetail?=null,back:()->Unit){
+@Composable fun BasicCareDetail(
+ vm: BasicCareViewModel, animal: String, id: String, animalInfo: AnimalDetail? = null,
+ openCareItems: ((String) -> Unit)? = null, back: () -> Unit,
+) {
  val s by vm.state.collectAsState();LaunchedEffect(animal,id){vm.read(id,animal)}
  AnimalPage(stringResource(R.string.care_detail),back){
   val matches = s.readTarget == (animal to id)
   if(!matches || s.reading)LsLoading(stringResource(R.string.lk_loading))
   s.readError?.takeIf { matches }?.let{LsNotice(animalFailureText(it),true);LsAction(stringResource(R.string.lk_reload),{vm.read(id,animal)})}
   s.detail?.takeIf { matches }?.let{value->
-   animalInfo?.takeIf{it.id==value.animalId}?.let{info->Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)){
-    Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-     AnimalSpeciesImage(info.species)
-     Column{LsText(info.name?.takeIf(String::isNotBlank) ?: info.code,bold=true,color=PrimaryGreen);LsText(info.code+" · "+info.species,size=11,color=NeutralSlate)}
-    }
-   }}
+   animalInfo?.takeIf { it.id == value.animalId }?.let { ClinicalAnimalCard(it) }
    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)){
     Column {
      CareDetailField(stringResource(R.string.care_related), value.title)
@@ -189,15 +194,35 @@ fun BasicCareForm(
    CarePanel(value.description)
    LsText(stringResource(R.string.care_treatments), bold = true)
    if (value.treatments.isEmpty()) CarePanel(stringResource(R.string.care_no_treatments))
-   value.treatments.forEach { CareDatedEntry(it.description, it.date, Color(0xFFB45309), R.drawable.ic_book) }
+   value.treatments.forEach { treatment ->
+    CareDatedEntry(
+     treatment.name ?: treatment.description, treatment.date, Color(0xFFB45309), R.drawable.ic_book,
+     treatment.description.takeIf { treatment.name != null },
+    )
+   }
    LsText(stringResource(R.string.care_vaccinations), bold = true)
    if (value.vaccinations.isEmpty()) CarePanel(stringResource(R.string.care_no_vaccinations))
    value.vaccinations.forEach {
-    CareDatedEntry(it.name, it.date, Color(0xFF3366DD), R.drawable.ic_vaccine)
+    CareDatedEntry(it.name, it.date, Color(0xFF3366DD), R.drawable.ic_vaccine, it.observations)
    }
    LsText(stringResource(R.string.care_instructions), bold = true)
    val instructions = value.instructions
-   if (instructions == null) CarePanel(stringResource(R.string.care_no_instructions))
+   if (value.version != null && openCareItems != null) {
+    val accent = Color(0xFFB27300)
+    Surface(
+     onClick = { openCareItems(value.id) }, modifier = Modifier.fillMaxWidth().testTag("cl_open_items"),
+     shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, accent),
+    ) {
+     Row(
+      Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+     ) {
+      Icon(painterResource(R.drawable.ls_document_official), null, Modifier.size(22.dp), tint = accent)
+      LsText(stringResource(R.string.cl_view_items), Modifier.weight(1f), size = 12, bold = true, color = accent)
+      Icon(painterResource(R.drawable.visit_chevron_official), null, Modifier.size(17.dp), tint = Color.Unspecified)
+     }
+    }
+   } else if (instructions == null) CarePanel(stringResource(R.string.care_no_instructions))
    else {
     val accent = Color(0xFFB27300)
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, accent)) {
@@ -280,7 +305,7 @@ private fun CarePanel(value: String) {
 }
 
 @Composable
-private fun CareDatedEntry(title: String, date: String, accent: Color, icon: Int? = null) {
+private fun CareDatedEntry(title: String, date: String, accent: Color, icon: Int? = null, description: String? = null) {
  Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, accent)) {
   Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
    icon?.let {
@@ -291,6 +316,7 @@ private fun CareDatedEntry(title: String, date: String, accent: Color, icon: Int
    Column {
     LsText(title, size = 12, bold = true, color = accent)
     LsText(careDateLabel(date, LocalConfiguration.current.locales[0]), size = 10, color = NeutralSlate)
+    description?.let { LsText(it, size = 12) }
    }
   }
  }

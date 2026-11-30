@@ -129,4 +129,74 @@ class BasicCareViewModelTest {
   assertEquals("second",f.storedOwner);assertEquals(secondAnimal,vm.state.value.saved!!.animalId);assertEquals(1,f.calls)
   vm.close()
  }
+ @Test fun editableDraftSendsOneSnapshotAndRespectsCareItemLimit() = runTest {
+  var sent: NewBasicCare? = null
+  val repo = object : Fake() {
+   override val clinicalWritesEnabled = true
+   override suspend fun createCare(farmerId: String, input: NewBasicCare): BasicCare {
+    sent = input
+    return super.createCare(farmerId, input)
+   }
+  }
+  val vm = BasicCareViewModel(repo, Role.VETERINARIO, StandardTestDispatcher(testScheduler))
+  fill(vm)
+  assertFalse(vm.treatment(null, CareTreatment("Test", "2021-02-29", "Invalid date")))
+  assertTrue(vm.treatment(null, CareTreatment("First", "2020-02-29", "Clean")))
+  assertTrue(vm.treatment(0, CareTreatment("Updated", "2020-02-29", "Clean")))
+  assertTrue(vm.vaccination(null, CareVaccination("A", "2020-02-29", "Optional")))
+  assertTrue(vm.vaccination(null, CareVaccination("B", "2020-02-29")))
+  vm.removeVaccination(0)
+  repeat(50) { assertTrue(vm.draftCareItem(null, "Item " + it)) }
+  assertFalse(vm.draftCareItem(null, "Overflow"))
+  assertFalse(vm.draftCareItem(0, "a".repeat(4001)))
+  vm.removeCareItem(0)
+  assertTrue(vm.draftCareItem(null, "Replacement"))
+  assertEquals(0, repo.calls)
+  vm.save()
+  vm.save()
+  advanceUntilIdle()
+  assertEquals(1, repo.calls)
+  assertEquals("Updated", sent!!.draft.treatments.single().description)
+  assertNull(sent!!.draft.vaccinations.single().observations)
+  assertEquals(50, sent!!.draft.careItems.size)
+  assertEquals("Replacement", sent!!.draft.careItems.last())
+  vm.close()
+ }
+
+ @Test fun uncertainCareItemIsLockedAcrossReopeningAndReadOnlyRolesNeverWrite() = runTest {
+  val repo = object : Fake() {
+   override val clinicalWritesEnabled = true
+   override suspend fun care(id: String, animalId: String) = super.care(id, animalId).copy(version = 0)
+   override suspend fun careItems(attentionId: String) = emptyList<CareItem>()
+   override suspend fun addCareItem(attentionId: String, animalId: String, content: String): CareItem {
+    calls++
+    throw AuthFailure(AuthProblem.NETWORK)
+   }
+  }
+  val dispatcher = StandardTestDispatcher(testScheduler)
+  val author = BasicCareViewModel(repo, Role.VETERINARIO, dispatcher, profileId = "vet")
+  val other = BasicCareViewModel(repo, Role.VETERINARIO, dispatcher, profileId = "other")
+  val owner = BasicCareViewModel(repo, Role.GANADERO, dispatcher, profileId = "vet")
+  for (vm in listOf(other, owner)) {
+   vm.readCareItems("animal", "care")
+   advanceUntilIdle()
+   assertFalse(vm.careItems.value.canAdd)
+   vm.addCareItem("Monitor")
+  }
+  author.readCareItems("animal", "care")
+  advanceUntilIdle()
+  assertTrue(author.careItems.value.canAdd)
+  author.addCareItem("Monitor")
+  author.addCareItem("Monitor")
+  advanceUntilIdle()
+  assertTrue(author.careItems.value.uncertain)
+  author.readCareItems("animal", "care")
+  advanceUntilIdle()
+  assertTrue(author.careItems.value.uncertain)
+  author.addCareItem("Monitor")
+  advanceUntilIdle()
+  assertEquals(1, repo.calls)
+  listOf(author, other, owner).forEach { it.close() }
+ }
+
 }

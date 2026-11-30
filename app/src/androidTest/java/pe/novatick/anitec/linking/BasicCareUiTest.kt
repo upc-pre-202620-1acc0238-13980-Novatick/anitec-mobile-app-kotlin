@@ -20,10 +20,32 @@ import java.util.Locale
 
 class BasicCareUiTest {
  @get:Rule val compose=createComposeRule()
- private class Fake:LinkingRepository by DebugLinkingRepository(){
+ private class Fake(override val clinicalWritesEnabled: Boolean = false) : LinkingRepository by DebugLinkingRepository() {
   private val base=DebugLinkingRepository();var posts=0;var record:BasicCare?=null
   override suspend fun animal(farmerId:String,animalId:String)=base.animal(farmerId,animalId).copy(recentCare=record?.let{listOf(CareSummary(it.id,it.title,it.vetName,it.date,it.description))} ?: emptyList())
-  override suspend fun createCare(farmerId:String,input:NewBasicCare):BasicCare{posts++;return BasicCare("90000000-0000-4000-8000-000000000001",input.animalId,input.title,input.description,input.date,DebugLinkingRepository.VET,"QA Vet").also{record=it}}
+  var submitted: NewBasicCare? = null
+  var carePosts = 0
+  private val instructions = mutableListOf<CareItem>()
+  override suspend fun createCare(farmerId: String, input: NewBasicCare): BasicCare {
+   posts++
+   submitted = input
+   val result = BasicCare(
+    "90000000-0000-4000-8000-000000000001", input.animalId, input.title, input.description, input.date,
+    DebugLinkingRepository.VET, "QA Vet", input.draft.treatments, input.draft.vaccinations,
+    version = if (clinicalWritesEnabled) 0 else null,
+   )
+   record = result
+   input.draft.careItems.forEach { insertItem(result.id, it) }
+   return result
+  }
+  override suspend fun careItems(attentionId: String) = instructions.filter { it.attentionId == attentionId }
+  override suspend fun addCareItem(attentionId: String, animalId: String, content: String): CareItem {
+   carePosts++
+   return insertItem(attentionId, content)
+  }
+  private fun insertItem(attentionId: String, text: String) =
+   CareItem((instructions.size + 1).toString(), attentionId, text, DebugLinkingRepository.VET, "QA Vet",
+    "2020-02-29T12:00:00Z", CareItemSource.INDEPENDENT).also(instructions::add)
   override suspend fun medicalHistory(animalId: String) = listOfNotNull(record?.takeIf { it.animalId == animalId }?.let {
    CareSummary(it.id, it.title, it.vetName, it.date, it.description)
   })
@@ -69,4 +91,97 @@ class BasicCareUiTest {
  @Test fun englishVetCreatesAndOpensLatest()=vet("en")
  @Test fun spanishOwnerReadsLatestWithoutWriteActions()=owner("es")
  @Test fun englishOwnerReadsLatestWithoutWriteActions()=owner("en")
+ @Test fun profileDraftCancelsEditsAndSavesComponentsTogether() {
+  val repo = Fake(clinicalWritesEnabled = true)
+  open("es") {
+   VeterinaryLinkingShell(repo, Profile(DebugLinkingRepository.VET, "qa@example.invalid", "QA", "Vet", Role.VETERINARIO), {})
+  }
+  compose.onNodeWithText(text(R.string.lk_farmers)).performClick()
+  compose.onNodeWithText("Luis Martínez").performScrollTo().performClick()
+  compose.onNodeWithTag("linked_view_animals").performScrollTo().performClick()
+  compose.onNodeWithText("Luna").performScrollTo().performClick()
+  tap("vet_care_unavailable")
+  compose.onNodeWithTag("care_title").performScrollTo().performTextInput("Control QA")
+  compose.onNodeWithTag("care_description").performScrollTo().performTextInput("Control sintético")
+  androidx.test.espresso.Espresso.closeSoftKeyboard()
+
+  tap("cl_add_treatment")
+  compose.onNodeWithText(text(R.string.cl_treatment_title)).assertIsDisplayed()
+  compose.onNodeWithTag("cl_apply").performClick()
+  compose.onNodeWithText(text(R.string.cl_name_error)).assertExists()
+  chooseToday()
+  compose.onNodeWithTag("cl_name").performTextInput("Limpieza")
+  compose.onNodeWithTag("cl_content").performTextInput("Detalle original")
+  compose.onNodeWithTag("cl_apply").assertIsDisplayed().performClick()
+  tap("cl_edit_treatment_0")
+  compose.onNodeWithTag("cl_content").performTextReplacement("Detalle revisado")
+  compose.onNodeWithTag("cl_apply").performClick()
+
+  tap("cl_add_vaccine")
+  chooseToday()
+  compose.onNodeWithTag("cl_name").performTextInput("Vacuna QA")
+  compose.onNodeWithTag("cl_apply").performClick()
+  tap("cl_add_instruction")
+  compose.onNodeWithTag("cl_content").performTextInput("Texto cancelado")
+  compose.onNodeWithTag("cl_cancel").assertIsDisplayed().performClick()
+  compose.onNodeWithText("Texto cancelado").assertDoesNotExist()
+  for (item in listOf("Observar apetito", "Mantener agua")) {
+   tap("cl_add_instruction")
+   compose.onNodeWithTag("cl_content").performTextInput(item)
+   compose.onNodeWithTag("cl_apply").performClick()
+  }
+  compose.runOnIdle { assertEquals(0, repo.posts); assertEquals(0, repo.carePosts) }
+  tap("care_save")
+  compose.waitUntil(8000) { compose.onAllNodesWithTag("care_latest").fetchSemanticsNodes().isNotEmpty() }
+  compose.runOnIdle {
+   assertEquals(1, repo.posts)
+   assertEquals("Detalle revisado", repo.submitted!!.draft.treatments.single().description)
+   assertNull(repo.submitted!!.draft.vaccinations.single().observations)
+   assertEquals(listOf("Observar apetito", "Mantener agua"), repo.submitted!!.draft.careItems)
+  }
+  tap("care_latest")
+  tap("cl_open_items")
+  compose.onNodeWithText("Observar apetito").assertExists()
+  tap("cl_add_existing")
+  compose.onNodeWithTag("cl_content").performTextInput("Cuidado posterior")
+  compose.onNodeWithTag("cl_apply").performClick()
+  compose.waitUntil(8000) { compose.onAllNodesWithText("Cuidado posterior").fetchSemanticsNodes().isNotEmpty() }
+  compose.runOnIdle { assertEquals(1, repo.carePosts) }
+ }
+
+ @Test fun englishFarmerReadsCareWithoutWritingControls() {
+  val repo = Fake(clinicalWritesEnabled = true)
+  val base = DebugLivestockRepository()
+  val animal = base.animalsForTest()
+  kotlinx.coroutines.runBlocking {
+   repo.createCare(base.owner, NewBasicCare(animal, "Care QA", "Description QA", "2020-02-29",
+    ClinicalDraft(careItems = listOf("Keep clean water available"))))
+  }
+  val livestock = object : LivestockRepository by base {
+   override suspend fun animal(id: String) = base.animal(id).copy(recentCare = repo.medicalHistory(id))
+  }
+  open("en") {
+   val vm = remember { LivestockViewModel(livestock) }
+   DisposableEffect(vm) { vm.start(); onDispose { vm.close() } }
+   LivestockShell(vm, Profile(base.owner, "qa@example.invalid", "QA", "Owner", Role.GANADERO), {}, repo)
+  }
+  compose.onNodeWithText(text(R.string.ls_tab_cattle)).performClick()
+  compose.onNodeWithText("Luna").performScrollTo().performClick()
+  tap("care_latest")
+  tap("cl_open_items")
+  compose.onNodeWithText("Keep clean water available").assertExists()
+  compose.onNodeWithText(text(R.string.cl_read_only)).assertExists()
+  compose.onNodeWithTag("cl_add_existing").assertDoesNotExist()
+ }
+
+ private fun tap(tag: String) {
+  compose.onNodeWithTag(tag).performScrollTo().performClick()
+ }
+
+ private fun chooseToday() {
+  compose.onNodeWithTag("cl_date").performClick()
+  val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+  compose.onNodeWithTag("vis_pick_" + today).performClick()
+ }
+
 }

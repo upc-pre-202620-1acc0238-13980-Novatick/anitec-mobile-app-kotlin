@@ -1,6 +1,9 @@
 package pe.novatick.anitec.features.linking.domain
 
+import pe.novatick.anitec.features.auth.domain.AuthFailure
+import pe.novatick.anitec.features.auth.domain.AuthProblem
 import pe.novatick.anitec.features.livestock.domain.AnimalSummary
+import pe.novatick.anitec.features.livestock.domain.CareItem
 
 internal fun List<AnimalSummary>.filterLinkedAnimals(search: String, speciesId: String?, farmId: String?): List<AnimalSummary> =
     filter { animal ->
@@ -16,6 +19,11 @@ data class LinkedFarm(val id: String,val name: String,val animals: Long)
 data class LinkedFarmer(val id: String,val name: String,val animals: Long,val farms: List<LinkedFarm>)
 data class LinkCapacity(val vetId: String,val allowed: Int,val active: Int,val revision: Long)
 interface LinkingRepository {
+    val clinicalWritesEnabled: Boolean get() = false
+    suspend fun careItems(attentionId: String): List<CareItem> =
+        throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+    suspend fun addCareItem(attentionId: String, animalId: String, content: String): CareItem =
+        throw AuthFailure(AuthProblem.FORBIDDEN, 403)
     suspend fun medicalHistory(animalId: String): List<pe.novatick.anitec.features.livestock.domain.CareSummary> =
         throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)
     suspend fun createCare(farmerId:String,input:pe.novatick.anitec.features.livestock.domain.NewBasicCare):pe.novatick.anitec.features.livestock.domain.BasicCare = throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)

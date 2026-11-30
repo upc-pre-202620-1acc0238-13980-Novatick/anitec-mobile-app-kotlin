@@ -1,5 +1,6 @@
 package pe.novatick.anitec.features.linking.infrastructure
 import kotlinx.coroutines.CancellationException
+import pe.novatick.anitec.BuildConfig
 import pe.novatick.anitec.core.network.AuthorizedRequests
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.*
@@ -11,7 +12,9 @@ import java.text.SimpleDateFormat
 import java.text.ParsePosition
 import java.util.Locale
 
-class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: AuthorizedRequests,private val livestock: LivestockApi?=null,private val profile: ()->Profile?) : LinkingRepository {
+class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: AuthorizedRequests,private val livestock: LivestockApi?=null,
+ override val clinicalWritesEnabled: Boolean = BuildConfig.API_ENVIRONMENT == "LAB",
+ private val profile: ()->Profile?) : LinkingRepository {
  private fun invalid(): Nothing=throw AuthFailure(AuthProblem.INVALID_RESPONSE)
  private fun id(s: String?): String=s?.takeIf {runCatching {UUID.fromString(it).toString()==it.lowercase()}.getOrDefault(false)} ?: invalid()
  private fun text(s: String?)=s?.takeIf(String::isNotBlank) ?: invalid()
@@ -31,14 +34,15 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
    id(d.id), id(d.animalId), text(d.title), text(d.description), civilDate(d.attentionDate),
    id(d.veterinarianId), text(d.vetName),
    treatments = if (includeClinical) d.treatments.orEmpty().map {
-    CareTreatment(text(it.description), civilDate(it.date))
+    CareTreatment(text(it.description), civilDate(it.date), it.name?.takeIf(String::isNotBlank))
    } else emptyList(),
    vaccinations = if (includeClinical) d.vaccinations.orEmpty().map {
-    CareVaccination(text(it.name), civilDate(it.date))
+    CareVaccination(text(it.name), civilDate(it.date), it.observations?.takeIf(String::isNotBlank))
    } else emptyList(),
    instructions = if (includeClinical) d.instructions?.let {
     CareInstructions(text(it.content), it.authorName?.takeIf(String::isNotBlank), it.updatedAt)
    } else null,
+   version = d.version?.let(::count),
   )
  }
  override suspend fun care(id:String,animalId:String)=mapped {
@@ -63,13 +67,66 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   if (current?.id != me.id || current.role != me.role) throw AuthFailure(AuthProblem.RELOGIN)
   rows.sortedWith(careSummaryOrder)
  }
- override suspend fun createCare(farmerId:String,input:NewBasicCare)=mapped {
-  val me=role(Role.VETERINARIO);if(!careInputValid(input))throw AuthFailure(AuthProblem.SERVER,400,"VALIDATION_ERROR")
-  animal(farmerId,input.animalId)
-  val result=basicCare(requests.execute{expected(api.createCare(it,BasicCareRequest(input.animalId,input.title,input.description,input.date)),201)})
-  if(result.animalId!=input.animalId || result.veterinarianId!=me.id || result.title!=input.title.trim() || result.description!=input.description || result.date!=input.date)invalid()
-  if(profile()?.id!=me.id)throw AuthFailure(AuthProblem.RELOGIN)
+ override suspend fun createCare(farmerId: String, input: NewBasicCare) = mapped {
+  val me = role(Role.VETERINARIO)
+  val draft = input.draft
+  if (!careInputValid(input) || !draft.isValid()) throw AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR")
+  if (!draft.isEmpty && !clinicalWritesEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  animal(farmerId, input.animalId)
+  checkClinicalIdentity(me)
+  val treatments = draft.treatments.map { TreatmentRequest(it.name!!.trim(), it.description.trim(), it.date) }
+  val vaccines = draft.vaccinations.map {
+   VaccinationRequest(it.name.trim(), it.date, it.observations?.trim()?.takeIf(String::isNotEmpty))
+  }
+  val request = BasicCareRequest(
+   input.animalId, input.title, input.description, input.date,
+   treatments.takeIf(List<*>::isNotEmpty), vaccines.takeIf(List<*>::isNotEmpty),
+   draft.careItems.map { CareItemRequest(it.trim()) }.takeIf(List<*>::isNotEmpty),
+  )
+  val result = basicCare(requests.execute { expected(api.createCare(it, request), 201) }, includeClinical = !draft.isEmpty)
+  checkClinicalIdentity(me)
+  if (result.animalId != input.animalId || result.veterinarianId != me.id || result.title != input.title.trim() ||
+      result.description != input.description || result.date != input.date) invalid()
+  if (!draft.isEmpty && (result.version == null ||
+      result.treatments.groupingBy { it }.eachCount() !=
+      treatments.map { CareTreatment(it.description, it.appliedDate, it.name) }.groupingBy { it }.eachCount() ||
+      result.vaccinations.groupingBy { it }.eachCount() !=
+      vaccines.map { CareVaccination(it.name, it.appliedDate, it.observations) }.groupingBy { it }.eachCount())) invalid()
   result
+ }
+
+ override suspend fun careItems(attentionId: String): List<CareItem> = mapped {
+  val me = profile() ?: throw AuthFailure(AuthProblem.RELOGIN)
+  val target = id(attentionId)
+  val items = requests.execute { expected(api.careItems(it, target)) }.map { careItem(it, target) }
+  checkClinicalIdentity(me)
+  if (items.distinctBy { it.id }.size != items.size) invalid()
+  items
+ }
+
+ override suspend fun addCareItem(attentionId: String, animalId: String, content: String): CareItem = mapped {
+  val me = role(Role.VETERINARIO)
+  if (!clinicalWritesEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  if (!careItemValid(content)) throw AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR")
+  val attention = care(attentionId, animalId)
+  if (attention.version == null || attention.veterinarianId != me.id) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  checkClinicalIdentity(me)
+  val request = CareItemRequest(content.trim())
+  val item = careItem(requests.execute { expected(api.addCareItem(it, attention.id, request), 201) }, attention.id)
+  checkClinicalIdentity(me)
+  if (item.authorId != me.id || item.content != request.content || item.source != CareItemSource.INDEPENDENT) invalid()
+  item
+ }
+
+ private fun careItem(dto: CareItemDto, attentionId: String): CareItem = CareItem(
+  id(dto.id), id(dto.attentionId).also { if (it != attentionId) invalid() }, text(dto.content),
+  id(dto.authorId), dto.authorName?.takeIf(String::isNotBlank), date(dto.createdAt),
+  CareItemSource.entries.firstOrNull { it.name == dto.source } ?: invalid(),
+ )
+
+ private fun checkClinicalIdentity(me: Profile) {
+  val current = profile()
+  if (current?.id != me.id || current.role != me.role) throw AuthFailure(AuthProblem.RELOGIN)
  }
  private fun invitation(d: InvitationDto,expectedStatus: String)=Invitation(id(d.invitationId),text(d.vetEmail),text(d.status).also {if(it!=expectedStatus) invalid()},text(d.emailDelivery).also {if(it !in listOf("SENT","UNCONFIRMED")) invalid()},date(d.sentAt))
  override suspend fun links()=mapped {

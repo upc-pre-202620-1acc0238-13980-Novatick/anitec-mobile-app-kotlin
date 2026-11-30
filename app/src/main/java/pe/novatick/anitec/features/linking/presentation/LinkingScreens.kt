@@ -273,9 +273,10 @@ import pe.novatick.anitec.ui.theme.*
 @Composable fun VeterinaryLinkingShell(repo: LinkingRepository,profile: Profile,logout: ()->Unit){
  val vm=remember(repo,profile.id){LinkingViewModel(repo,profile.role)}
  val visits=remember(repo,profile.id){VisitsViewModel(repo,profile.role)}
- val care=remember(repo,profile.id){BasicCareViewModel(repo,profile.role)}
+ val care=remember(repo,profile.id){BasicCareViewModel(repo, profile.role, profileId = profile.id)}
  DisposableEffect(care){onDispose{care.close()}}
  val cs by care.state.collectAsState()
+ val items by care.careItems.collectAsState()
  DisposableEffect(visits){onDispose{visits.close()}}
  val vs by visits.state.collectAsState()
  DisposableEffect(vm){vm.refresh();onDispose{vm.close()}}
@@ -283,7 +284,7 @@ import pe.novatick.anitec.ui.theme.*
  val tab=when{route=="home" || route=="care_create"->VeterinarianTab.HOME;route=="profile"->VeterinarianTab.PROFILE;route=="agenda" || route=="schedule" || route?.startsWith("visit/")==true->VeterinarianTab.AGENDA;else->VeterinarianTab.RANCHERS}
  val s by vm.state.collectAsState()
  val labels=mapOf(VeterinarianTab.HOME to stringResource(R.string.lk_home),VeterinarianTab.AGENDA to stringResource(R.string.lk_agenda),VeterinarianTab.RANCHERS to stringResource(R.string.lk_farmers),VeterinarianTab.PROFILE to stringResource(R.string.lk_profile))
- val blocked=s.busy || vs.form.busy || vs.form.uncertain || cs.busy
+ val blocked=s.busy || vs.form.busy || vs.form.uncertain || cs.busy || items.adding
  val schedule:()->Unit={visits.begin();nav.navigate("schedule"){launchSingleTop=true}}
  val select:(HomeVisit)->Unit={visits.select(it);nav.navigate("visit/${it.id}/${it.time}")}
  Scaffold(containerColor=Color.White,bottomBar={VeterinarianBottomBar(tab,{selected->if(!blocked)nav.navigate(when(selected){VeterinarianTab.HOME->"home";VeterinarianTab.PROFILE->"profile";VeterinarianTab.AGENDA->"agenda";else->"farmers"}){launchSingleTop=true;popUpTo("home")}},labels)}){padding->Box(Modifier.padding(padding).consumeWindowInsets(padding)){
@@ -295,7 +296,10 @@ import pe.novatick.anitec.ui.theme.*
    composable("farmer/{id}/animals"){entry->val owner=entry.arguments?.getString("id").orEmpty();LinkedAnimalsScreen(vm,owner,{nav.popBackStack()}){nav.navigate("farmer/$owner/animal/$it")}}
    composable("farmer/{id}/animal/{animalId}"){entry->val owner=entry.arguments?.getString("id").orEmpty();val animal=entry.arguments?.getString("animalId").orEmpty();LinkedAnimalDetailScreen(vm,owner,animal,{nav.popBackStack()},{nav.navigate("farmer/$owner/animal/$animal/observations")},visits,{nav.navigate("care_new/$owner/$animal")},{nav.navigate("care/$animal/$it")},{care.readHistory(animal);nav.navigate("care_history/$animal"){launchSingleTop=true}})}
    composable("care_create") {
-    BasicCareForm(care, back = { nav.popBackStack() }) { owner, animal ->
+    BasicCareForm(care, back = { nav.popBackStack() }, reconcile = { owner, animal ->
+     care.readHistory(animal)
+     nav.navigate("farmer/$owner/animal/$animal") { popUpTo("care_create") { inclusive = true } }
+    }) { owner, animal ->
      nav.navigate("farmer/$owner/animal/$animal") {
       popUpTo("care_create") { inclusive = true }
       launchSingleTop = true
@@ -306,7 +310,11 @@ import pe.novatick.anitec.ui.theme.*
     val owner = entry.arguments?.getString("owner").orEmpty()
     val animal = entry.arguments?.getString("animal").orEmpty()
     val context = s.animal.value?.takeIf { it.id == animal && s.farmerContext == owner }
-    BasicCareForm(care, owner, animal, context, { nav.popBackStack() }) { savedOwner, savedAnimal ->
+    BasicCareForm(care, owner, animal, context, { nav.popBackStack() }, reconcile = { selectedOwner, selectedAnimal ->
+     vm.readAnimal(selectedOwner, selectedAnimal)
+     care.readHistory(selectedAnimal)
+     nav.popBackStack()
+    }) { savedOwner, savedAnimal ->
      vm.readAnimal(savedOwner, savedAnimal)
      nav.popBackStack()
     }
@@ -317,7 +325,16 @@ import pe.novatick.anitec.ui.theme.*
      nav.navigate("care/$animal/$it") { launchSingleTop = true }
     }
    }
-   composable("care/{animal}/{id}"){entry->BasicCareDetail(care,entry.arguments?.getString("animal").orEmpty(),entry.arguments?.getString("id").orEmpty(),s.animal.value){nav.popBackStack()}}
+   composable("care/{animal}/{id}") { entry ->
+    val animal = entry.arguments?.getString("animal").orEmpty()
+    val id = entry.arguments?.getString("id").orEmpty()
+    BasicCareDetail(care, animal, id, s.animal.value, { nav.navigate("care_items/$animal/$it") }) { nav.popBackStack() }
+   }
+   composable("care_items/{animal}/{id}") { entry ->
+    val animal = entry.arguments?.getString("animal").orEmpty()
+    val id = entry.arguments?.getString("id").orEmpty()
+    CareItemsScreen(care, animal, id, s.animal.value) { nav.popBackStack() }
+   }
    composable("farmer/{id}/animal/{animalId}/observations"){entry->LinkedObservationsScreen(vm,entry.arguments?.getString("id").orEmpty(),entry.arguments?.getString("animalId").orEmpty()){nav.popBackStack()}}
    composable("profile"){pe.novatick.anitec.ui.screens.home.RancherProfileScreen(userName=profile.name+" "+profile.lastName,userEmail=profile.email,userRole=stringResource(R.string.lk_veterinarian_role),onLogoutClick=logout)}
    composable("agenda"){VisitsAgendaScreen(visits,schedule,select)}

@@ -196,14 +196,17 @@ private fun shiftDay(day:VisitDay,amount:Int):VisitDay=Calendar.getInstance().ap
   }
  }
 }
-@Composable private fun VisitOverlay(title:String,dismiss:()->Unit,locked:Boolean=false,actions:@Composable RowScope.()->Unit={},content:@Composable ColumnScope.()->Unit){
+@Composable internal fun VisitOverlay(
+ title: String, dismiss: () -> Unit, locked: Boolean = false, tag: String = "visit_modal",
+ actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
+) {
  Dialog({if(!locked)dismiss()},DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnBackPress=!locked,dismissOnClickOutside=!locked)){
   val view=LocalView.current;val window=generateSequence(view.parent){it.parent}.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window
   SideEffect{window?.setDimAmount(0f);window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)}
   Box(Modifier.fillMaxSize()){
    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=.44f)).pointerInput(locked){detectTapGestures{if(!locked)dismiss()}})
    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(22.dp),contentAlignment=Alignment.Center){
-    Surface(Modifier.widthIn(max=332.dp).fillMaxWidth().heightIn(max=620.dp).testTag("visit_modal"),shape=RoundedCornerShape(20.dp),color=Color.White){
+    Surface(Modifier.widthIn(max=332.dp).fillMaxWidth().heightIn(max=620.dp).testTag(tag),shape=RoundedCornerShape(20.dp),color=Color.White){
      Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
       Text(title,Modifier.fillMaxWidth(),fontFamily=Poppins,fontSize=20.sp,lineHeight=25.sp,fontWeight=FontWeight.Bold,color=PrimaryGreen,textAlign=TextAlign.Center)
       Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
