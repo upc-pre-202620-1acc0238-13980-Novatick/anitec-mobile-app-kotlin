@@ -1,5 +1,7 @@
 package pe.novatick.anitec.features.linking.presentation
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,7 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.linking.domain.*
 import pe.novatick.anitec.features.livestock.presentation.LsText
@@ -20,14 +21,19 @@ import pe.novatick.anitec.features.livestock.presentation.LsText
 @Composable
 internal fun rememberVisitClock(appointments: List<HomeVisit>): Long {
  var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
- LaunchedEffect(appointments) {
-  while (true) {
-   val sample = System.currentTimeMillis()
-   now = sample
-   val next = appointments.asSequence().filter { it.displayStatus(sample) == VisitDisplayStatus.SCHEDULED }
-    .minOfOrNull { it.time } ?: break
-   delay((next - sample).coerceIn(1L, 60_000L))
+ DisposableEffect(appointments) {
+  val handler = Handler(Looper.getMainLooper())
+  val update = object : Runnable {
+   override fun run() {
+    val sample = System.currentTimeMillis()
+    now = sample
+    val next = appointments.asSequence().filter { it.displayStatus(sample) == VisitDisplayStatus.SCHEDULED }
+     .minOfOrNull { it.time }
+    if (next != null) handler.postDelayed(this, (next - sample).coerceIn(1L, 60_000L))
+   }
   }
+  update.run()
+  onDispose { handler.removeCallbacks(update) }
  }
  return now
 }
