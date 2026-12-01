@@ -55,7 +55,7 @@ class FarmerVisitsUiTest {
   compose.onNodeWithTag("farmer_visit_"+UUID(0,1)).performScrollTo().performClick()
   compose.waitUntil(8000){compose.onAllNodesWithText("Nina1 · AN-1").fetchSemanticsNodes().isNotEmpty()}
   compose.onNodeWithText(context.getString(R.string.lk_record_care)).assertDoesNotExist()
-  compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_pending_strip"))).assertExists()
+  compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_status_strip"))).assertExists()
   compose.onNodeWithText("QA Vet").assertExists()
   capture("$language-detail")
   compose.onNodeWithContentDescription(context.getString(R.string.animal_back)).performClick()
@@ -66,7 +66,7 @@ class FarmerVisitsUiTest {
   compose.onNodeWithTag("farmer_visit_"+UUID(0,5)).performScrollTo().performClick()
   compose.waitUntil(8000){compose.onAllNodesWithText("Nina5 · AN-5").fetchSemanticsNodes().isNotEmpty()}
   compose.onNodeWithText(context.getString(R.string.lk_record_care)).assertDoesNotExist()
-  compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_pending_strip"))).assertExists()
+  compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_status_strip"))).assertExists()
   compose.runOnIdle{assertTrue(repo.calls>=4)}
  }
  @Test fun spanishHomeThreeAllFiveAndBothDetailRoutesReadOnly()=flows("es")

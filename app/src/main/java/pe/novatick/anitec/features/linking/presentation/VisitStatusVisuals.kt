@@ -44,15 +44,21 @@ internal fun rememberVisitClock(appointments: List<HomeVisit>): Long {
  return now
 }
 
-internal data class VisitStatusStyle(val label: Int, val dot: Color, val halo: Color)
+internal data class VisitStatusStyle(
+ val label: Int, val dot: Color, val halo: Color, val fill: Color, val ink: Color, val icon: Int,
+)
 
 internal fun VisitDisplayStatus.style(): VisitStatusStyle = when (this) {
- VisitDisplayStatus.SCHEDULED -> VisitStatusStyle(R.string.vis_pending, Color(0xFFE8CF32), Color(0xFFFFFBE6))
- VisitDisplayStatus.COMPLETED -> VisitStatusStyle(R.string.lk_visit_completed, Color(0xFF10B981), Color(0xFFE7F7EF))
- VisitDisplayStatus.OVERDUE -> VisitStatusStyle(R.string.vis_overdue, Color(0xFFEF5350), Color(0xFFFDEEEE))
- VisitDisplayStatus.CANCELLED -> VisitStatusStyle(R.string.lk_visit_cancelled, Color(0xFF697888), Color(0xFFF1F3F5))
- VisitDisplayStatus.UNKNOWN -> VisitStatusStyle(R.string.vis_status_unavailable, Color(0xFF697888), Color(0xFFF1F3F5))
+ VisitDisplayStatus.SCHEDULED -> VisitStatusStyle(R.string.vis_pending, Color(0xFFE8CF32), Color(0xFFFFFBE6), Color(0xFFFFEB9C), Color(0xFF806000), R.drawable.visit_clock_official)
+ VisitDisplayStatus.COMPLETED -> VisitStatusStyle(R.string.lk_visit_completed, Color(0xFF10B981), Color(0xFFE7F7EF), Color(0xFFCEF2DA), Color(0xFF087443), R.drawable.visit_status_check)
+ VisitDisplayStatus.OVERDUE -> VisitStatusStyle(R.string.vis_overdue, Color(0xFFEF5350), Color(0xFFFDEEEE), Color(0xFFFFD2D2), Color(0xFFB52D35), R.drawable.visit_status_warning)
+ VisitDisplayStatus.CANCELLED -> neutralVisitStyle(R.string.lk_visit_cancelled)
+ VisitDisplayStatus.UNKNOWN -> neutralVisitStyle(R.string.vis_status_unavailable)
 }
+
+private fun neutralVisitStyle(label: Int) = VisitStatusStyle(
+ label, Color(0xFF697888), Color(0xFFF1F3F5), Color(0xFFE5EAF0), Color(0xFF455363), R.drawable.visit_status_warning,
+)
 
 @Composable
 internal fun VisitStatusDot(state: VisitDisplayStatus) {
@@ -66,22 +72,20 @@ internal fun VisitStatusDot(state: VisitDisplayStatus) {
 }
 
 @Composable
-internal fun VisitPendingStrip() {
- val style = VisitDisplayStatus.SCHEDULED.style()
- val ink = Color(0xFF7A4900)
+internal fun VisitStatusStrip(state: VisitDisplayStatus) {
+ val style = state.style()
  Surface(
-  modifier = Modifier.fillMaxWidth().testTag("visit_pending_strip"),
+  modifier = Modifier.fillMaxWidth().testTag("visit_status_strip"),
   shape = RoundedCornerShape(10.dp),
-  color = style.halo,
-  border = BorderStroke(1.dp, style.dot),
+  color = style.fill,
  ) {
   Row(
    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
    verticalAlignment = Alignment.CenterVertically,
   ) {
-   Icon(painterResource(R.drawable.visit_clock_official), null, Modifier.size(13.dp), tint = ink)
-   LsText(stringResource(style.label), size = 11, bold = true, color = ink)
+   Icon(painterResource(style.icon), null, Modifier.size(13.dp), tint = style.ink)
+   LsText(stringResource(style.label), size = 11, bold = true, color = style.ink)
   }
  }
 }

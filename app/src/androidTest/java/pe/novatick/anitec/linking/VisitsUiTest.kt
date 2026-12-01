@@ -101,7 +101,7 @@ class VisitsUiTest {
   compose.onNodeWithTag("visit_cancelled").assert(hasStatus("Cancelada"))
   compose.onNodeWithTag("visit_expired").assert(hasStatus("Atrasada")).performClick()
   compose.onNodeWithText("Atrasada", substring = false).assertIsDisplayed()
-  compose.onNodeWithTag("visit_pending_strip").assertDoesNotExist()
+  compose.onNode(hasText("Atrasada") and hasAnyAncestor(hasTestTag("visit_status_strip"))).assertExists()
  }
 
  @Test fun overdueVisitOpensModalAndUpdatesTheSameVisit() {
@@ -139,7 +139,7 @@ class VisitsUiTest {
    compose.onNodeWithTag("visit_reschedule_modal").assertDoesNotExist()
    compose.onNodeWithTag("visit_reschedule").assertDoesNotExist()
    val pending = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.vis_pending)
-   compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_pending_strip"))).assertExists()
+   compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_status_strip"))).assertExists()
    compose.runOnIdle {
     assertEquals(1, calls)
     assertEquals(old.id, recordedVisit?.id)

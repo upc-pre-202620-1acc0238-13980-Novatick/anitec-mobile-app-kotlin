@@ -26,15 +26,15 @@ import pe.novatick.anitec.ui.theme.*
 }
 @Composable internal fun FarmerVisitCards(items:List<FarmerVisit>,now:Long,select:(FarmerVisit)->Unit){
  Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {items.forEach{item->val v=item.visit
-  val scheduledInk = Color(0xFF7A4900)
-  val scheduledBackground = Color(0xFFFFF1D6)
+  val status=v.displayStatus(now)
+  val style=status.style()
   Surface(onClick={select(item)},Modifier.fillMaxWidth().heightIn(min=66.dp).testTag("farmer_visit_"+v.id),shape=RoundedCornerShape(15.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)){
    Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-    Surface(Modifier.width(40.dp).heightIn(min=44.dp),shape=RoundedCornerShape(11.dp),color=scheduledBackground){Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
-     LsText(visitDate(v.time,"d"),size=16,bold=true,color=scheduledInk)
-     LsText(visitDate(v.time,"MMM").uppercase(LocalConfiguration.current.locales[0]),size=7,bold=true,color=scheduledInk)
+    Surface(Modifier.widthIn(min=40.dp).heightIn(min=44.dp),shape=RoundedCornerShape(11.dp),color=style.fill){Column(Modifier.padding(horizontal=5.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
+     LsText(visitDate(v.time,"d"),size=16,bold=true,color=style.ink)
+     LsText(visitDate(v.time,"MMM").uppercase(LocalConfiguration.current.locales[0]),size=7,bold=true,color=style.ink)
     }}
-    VisitStatusDot(v.displayStatus(now))
+    VisitStatusDot(status)
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
      LsText(listOfNotNull(v.animal,v.reason?.takeIf(String::isNotBlank)).joinToString(" · "),size=11,bold=true)
      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
