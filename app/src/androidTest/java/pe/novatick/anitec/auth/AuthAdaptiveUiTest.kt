@@ -19,6 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.presentation.*
+import pe.novatick.anitec.features.linking.presentation.ClinicalTextField
+import pe.novatick.anitec.features.linking.presentation.VisitOverlay
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
 import pe.novatick.anitec.ui.theme.AniTecTheme
 
 class AuthAdaptiveUiTest {
@@ -107,5 +111,30 @@ class AuthAdaptiveUiTest {
         val line = layouts.single()
         assertTrue(line.getLineBottom(0) <= field.fetchSemanticsNode().boundsInRoot.height)
         assertTrue(line.getLineBottom(0) > line.getLineBaseline(0))
+    }
+
+    @Test fun compactClinicalModalKeepsFieldAndActionsUsable() {
+        var draft by mutableStateOf("")
+        var saved by mutableStateOf(false)
+        compose.setContent {
+            PreviewViewport(sizes.first()) {
+                AniTecTheme {
+                    VisitOverlay("Indicaciones QA", {}, actions = {
+                        TextButton({}) { Text("Cancelar QA") }
+                        TextButton({ saved = true }) { Text("Guardar QA") }
+                    }) {
+                        ClinicalTextField(draft, { draft = it }, "Descripción", "Escribe aquí", "adaptive_clinical",
+                            max = 400, enabled = true, issue = null, multiline = true)
+                    }
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("adaptive_clinical").performScrollTo()
+        field.performClick()
+        field.performTextInput("gpyq con acción")
+        field.assertTextContains("gpyq con acción")
+        compose.onNodeWithText("Cancelar QA").assertIsDisplayed()
+        compose.onNodeWithText("Guardar QA").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(saved) }
     }
 }
