@@ -13,7 +13,6 @@
     <string name="reg_wait">Espera un momento para volver a intentarlo.</string>
     <string name="reg_not_pending">No se pudo continuar la verificación. Puedes volver a login.</string>
     <string name="reg_unavailable">No se pudo preparar la solicitud de correo. No se confirmó la operación.</string>
-    <string name="reg_environment">El entorno no permite esta operación.</string>
     <string name="reg_uncertain">No se pudo confirmar el resultado. No reintentes automáticamente; puedes continuar desde login.</string>
     <string name="reg_error">No se pudo completar la solicitud.</string>
     <string name="reg_pending">Entrega del correo sin confirmar.</string>

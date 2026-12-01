@@ -6,7 +6,7 @@ import org.junit.*
 import org.junit.Assert.*
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.livestock.domain.*
-import pe.novatick.anitec.ui.screens.home.RancherMainContainer
+import pe.novatick.anitec.features.livestock.presentation.RancherMainContainer
 import pe.novatick.anitec.ui.theme.AniTecTheme
 class LivestockUiTest {
     @get:Rule val compose=createComposeRule()

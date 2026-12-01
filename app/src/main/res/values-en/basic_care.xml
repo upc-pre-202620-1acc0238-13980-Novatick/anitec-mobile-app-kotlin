@@ -1,0 +1,37 @@
+<resources>
+ <string name="care_latest">Latest attention</string>
+ <string name="care_unavailable">The latest attention could not be loaded.</string>
+ <string name="care_empty">No attentions have been recorded.</string>
+ <string name="care_date">Date *</string>
+ <string name="care_reason">Reason *</string>
+ <string name="care_description">Description *</string>
+ <string name="care_form_sub">Save the care record and its instructions</string>
+ <string name="care_save">Save attention</string>
+ <string name="care_uncertain">The result could not be confirmed. Do not submit again: return to the animal and check with the person responsible before another attempt.</string>
+ <string name="care_detail">Attention details</string>
+ <string name="care_summary">Attention summary</string>
+ <string name="care_related">Related attention</string>
+ <string name="care_date_read">Date</string>
+ <string name="care_history">Care history</string>
+ <string name="care_view_all">View all</string>
+ <string name="care_animal_context">%1$s · %2$s</string>
+ <string name="care_byline">%1$s · %2$s</string>
+ <string name="care_vet">Attending veterinarian</string>
+ <string name="care_treatments">Treatments provided</string>
+ <string name="care_no_treatments">No treatments were recorded for this visit.</string>
+ <string name="care_vaccinations">Vaccinations administered</string>
+ <string name="care_no_vaccinations">No vaccinations were recorded for this visit.</string>
+ <string name="care_instructions">Care instructions</string>
+ <string name="care_no_instructions">No care instructions were recorded for this visit.</string>
+ <string name="care_view_all_count">View all (%1$d)</string>
+ <string name="lk_all_farms">All farms</string>
+ <string name="lk_filter_farm">Farm</string>
+ <string name="care_animal">Animal *</string>
+ <string name="care_description_hint">Describe the care provided</string>
+ <string name="care_farmer">Farmer *</string>
+ <string name="care_no_farmers">There are no linked farmers.</string>
+ <string name="care_reason_hint">E.g. General checkup</string>
+ <string name="care_select_animal">Select animal</string>
+ <string name="care_select_farmer">Select farmer</string>
+ <string name="care_target_required">Select the farmer and animal.</string>
+</resources>

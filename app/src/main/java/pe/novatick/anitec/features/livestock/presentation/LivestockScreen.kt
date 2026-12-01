@@ -23,17 +23,25 @@ import pe.novatick.anitec.features.livestock.domain.*
 import pe.novatick.anitec.ui.theme.*
 import pe.novatick.anitec.ui.components.*
 import pe.novatick.anitec.ui.navigation.RancherTab
-import pe.novatick.anitec.ui.screens.home.RancherProfileScreen
+import pe.novatick.anitec.features.account.presentation.RancherProfileScreen
 import pe.novatick.anitec.features.linking.presentation.*
 
 @Composable fun LivestockShell(vm: LivestockViewModel,profile: Profile,onLogout: ()->Unit,linking: pe.novatick.anitec.features.linking.domain.LinkingRepository?=null) {
     val linkingVm=remember(linking,profile.id) {linking?.let {pe.novatick.anitec.features.linking.presentation.LinkingViewModel(it,profile.role)}}
     DisposableEffect(linkingVm){linkingVm?.refresh();onDispose {linkingVm?.close()}}
     val visits=remember(linking,profile.id){linking?.let{FarmerVisitsViewModel(it,profile.role)}}
+    val care=remember(linking,profile.id){linking?.let{BasicCareViewModel(it,profile.role)}}
+    val recent = remember(linking,profile.id) { linking?.takeIf { it.recentCareEnabled }?.let { RecentCareViewModel(it) } }
+    DisposableEffect(recent) { onDispose { recent?.close() } }
+    DisposableEffect(care){onDispose{care?.close()}}
     DisposableEffect(visits){onDispose{visits?.close()}}
     val nav=rememberNavController();val entry by nav.currentBackStackEntryAsState()
     val selectVisit:(pe.novatick.anitec.features.linking.domain.FarmerVisit)->Unit={nav.navigate("farmer_visit/${it.visit.id}")}
-    val tab=when(entry?.destination?.route) { "cattle","animal_register","animal/{id}","animal/{id}/edit","animal/{id}/observations","animal/{id}/observation/new"->RancherTab.CATTLE;"profile"->RancherTab.PROFILE;"vets","invite_vet"->RancherTab.VETS;else->RancherTab.HOME }
+    val openRecent: (pe.novatick.anitec.features.linking.domain.RecentCare) -> Unit = {
+        vm.readAnimal(it.animalId)
+        nav.navigate("care/" + it.animalId + "/" + it.summary.id)
+    }
+    val tab=when(entry?.destination?.route) { "cattle","animal_register","animal/{id}","animal/{id}/edit","animal/{id}/observations","animal/{id}/observation/new","care_history/{animal}","care/{animal}/{id}","care_items/{animal}/{id}"->RancherTab.CATTLE;"profile"->RancherTab.PROFILE;"vets","invite_vet"->RancherTab.VETS;else->RancherTab.HOME }
     val obs by vm.observations.uiState.collectAsState();val state by vm.uiState.collectAsState();val type=MaterialTheme.typography
     val labels=mapOf(RancherTab.HOME to stringResource(R.string.ls_tab_home),RancherTab.CATTLE to stringResource(R.string.ls_tab_cattle),
         RancherTab.VETS to stringResource(R.string.ls_tab_vets),RancherTab.PROFILE to stringResource(R.string.ls_tab_profile))
@@ -43,11 +51,11 @@ import pe.novatick.anitec.features.linking.presentation.*
             if(state.registering || state.mutation.busy || obs.busy) return@RancherBottomBar
             nav.navigate(when(value) { RancherTab.HOME->"home";RancherTab.CATTLE->"cattle";RancherTab.PROFILE->"profile";RancherTab.VETS->"vets" }) { launchSingleTop=true;popUpTo("home") }
         }}) { padding -> Box(Modifier.padding(padding).consumeWindowInsets(padding)) { NavHost(nav,startDestination="home") {
-            composable("home") { pe.novatick.anitec.RancherHomeScreen(onNavigateToCattle={nav.navigate("cattle")},onNavigateToLinkedVets={nav.navigate("vets")},
-                onNavigateToRegisterAnimal={},onNavigateToInviteVets={nav.navigate("invite_vet")},onNavigateToVisits={},onNavigateToVisitDetail={},onNavigateToIndicationDetail={},
-                profileName=profile.name,profileInitials=livestockInitials(profile.name,profile.lastName),
+            composable("home") { RancherHomeScreen(profileName=profile.name,profileInitials=livestockInitials(profile.name,profile.lastName),
                 livestockContent={ LivestockHomeSummary(state.capacity,onInvite={nav.navigate("invite_vet")},onRegister={vm.beginAnimal();nav.navigate("animal_register")},onRetry=vm::refreshFoundation,
-                    visitsContent=visits?.let{model->{ FarmerUpcomingHome(model,{nav.navigate("farmer_visits")},selectVisit) }}) {nav.navigate("cattle")} }) }
+                    visitsContent=visits?.let{model->{ FarmerUpcomingHome(model,{nav.navigate("farmer_visits")},selectVisit) }},
+                    recentContent=recent?.let{model->{ RecentCareHome(model,{model.refresh();nav.navigate("recent_care")},openRecent) }}) {nav.navigate("cattle")} }) }
+            composable("recent_care") { recent?.let { RecentCareScreen(it,{nav.popBackStack()},openRecent) } }
             composable("farmer_visits"){visits?.let{FarmerUpcomingScreen(it,{nav.popBackStack()},selectVisit)}}
             composable("farmer_visit/{id}"){route->visits?.let{FarmerVisitDetailScreen(it,route.arguments?.getString("id").orEmpty()){nav.popBackStack()}}}
             composable("cattle") {LivestockInventoryScreen(state,vm,onRegister={vm.beginAnimal();nav.navigate("animal_register")},onAnimal={nav.navigate("animal/$it")})}
@@ -59,7 +67,32 @@ import pe.novatick.anitec.features.linking.presentation.*
                     edit={vm.beginMutation();nav.navigate("animal/$id/edit")},deactivate=vm::deactivateAnimal,
                     reloadMutation={vm.reloadMutation(id)},consumeMutation=vm::consumeMutation,observations={animalId ->
                         ObservationSection(animalId,obs,vm.observations,{nav.navigate("animal/$id/observations")},{vm.observations.begin();nav.navigate("animal/$id/observation/new")})
+                        if(care!=null)selected.animalDetail.value?.let{LatestCareSection(it,{attention->nav.navigate("care/$id/$attention")},{care.readHistory(id);nav.navigate("care_history/$id"){launchSingleTop=true}})}
                     })
+            }
+            composable("care_history/{animal}") { entry ->
+                val animal = entry.arguments?.getString("animal").orEmpty()
+                care?.let {
+                    MedicalHistoryScreen(it, animal, state.animalDetail.value, { nav.popBackStack() }) { attention ->
+                        nav.navigate("care/$animal/$attention") { launchSingleTop = true }
+                    }
+                }
+            }
+            composable("care/{animal}/{id}") { entry ->
+                if (care != null) {
+                    val animal = entry.arguments?.getString("animal").orEmpty()
+                    val id = entry.arguments?.getString("id").orEmpty()
+                    BasicCareDetail(care, animal, id, state.animalDetail.value, { nav.navigate("care_items/$animal/$it") }) {
+                        nav.popBackStack()
+                    }
+                }
+            }
+            composable("care_items/{animal}/{id}") { entry ->
+                if (care != null) {
+                    val animal = entry.arguments?.getString("animal").orEmpty()
+                    val id = entry.arguments?.getString("id").orEmpty()
+                    CareItemsScreen(care, animal, id, state.animalDetail.value) { nav.popBackStack() }
+                }
             }
             composable("animal/{id}/edit") {back -> val id=back.arguments?.getString("id").orEmpty()
                 LaunchedEffect(id) {if(state.animalDetailId!=id) vm.readAnimal(id);vm.refreshFoundation()}
@@ -88,7 +121,7 @@ import pe.novatick.anitec.features.linking.presentation.*
     }
     if(showError && value.failed) LsNotice(stringResource(if(value.stale) R.string.ls_stale else R.string.ls_error),true)
 }
-@Composable internal fun LivestockHomeSummary(value: ReadState<Capacity>,onRetry: ()->Unit={},onRegister: ()->Unit={},onInvite: ()->Unit={},visitsContent:(@Composable ()->Unit)?=null,onInventory: ()->Unit) {
+@Composable internal fun LivestockHomeSummary(value: ReadState<Capacity>,onRetry: ()->Unit={},onRegister: ()->Unit={},onInvite: ()->Unit={},visitsContent:(@Composable ()->Unit)?=null,recentContent:(@Composable ()->Unit)?=null,onInventory: ()->Unit) {
     value.value?.let { capacity ->
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Metric(capacity.activeAnimals,stringResource(R.string.ls_metric_active),R.drawable.ic_cow,Modifier.weight(1f).testTag("home_inventory_active"),onInventory)
@@ -100,7 +133,7 @@ import pe.novatick.anitec.features.linking.presentation.*
         LsNotice(stringResource(R.string.ls_partial_error),true)
         LsReadIssue(stringResource(R.string.ls_capacity_error),value.stale,onRetry)
     }
-    LivestockHomeSections(onRegister,onInvite,visitsContent)
+    LivestockHomeSections(onRegister,onInvite,visitsContent,recentContent)
 
 }
 @Composable private fun Metric(value: Long,label: String,icon: Int,modifier: Modifier,onClick: ()->Unit) {
@@ -134,7 +167,7 @@ import pe.novatick.anitec.features.linking.presentation.*
 @Composable private fun stateName(status: AnimalStatus): String = stringResource(when(status) {
     AnimalStatus.ACTIVO->R.string.ls_active;AnimalStatus.INACTIVO->R.string.ls_inactive;AnimalStatus.VENDIDO->R.string.ls_sold;AnimalStatus.FALLECIDO->R.string.ls_dead
 })
-@Composable internal fun AnimalRow(animal: AnimalSummary,speciesName: String=animal.species,onClick: (()->Unit)?=null) {
+@Composable internal fun AnimalRow(animal: AnimalSummary,speciesName: String=animal.species,onClick: (()->Unit)?=null,farmName: String?=null) {
     val background=when(animal.status) {AnimalStatus.ACTIVO->LivestockVisuals.Mint;AnimalStatus.INACTIVO->LivestockVisuals.Pale;AnimalStatus.VENDIDO->Color(0xFFFFF7DF);AnimalStatus.FALLECIDO->Color(0xFFFFF0F0)}
     val foreground=when(animal.status) {AnimalStatus.ACTIVO->PrimaryGreen;AnimalStatus.INACTIVO->LivestockVisuals.Secondary;AnimalStatus.VENDIDO->Color(0xFF806014);AnimalStatus.FALLECIDO->Color(0xFFAE4141)}
     Surface(Modifier.fillMaxWidth().testTag("animal_${animal.id}").then(if(onClick!=null) Modifier.clickable(onClick=onClick) else Modifier),shape=RoundedCornerShape(15.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)) {
@@ -146,6 +179,10 @@ import pe.novatick.anitec.features.linking.presentation.*
                 Text(animal.name?.takeIf(String::isNotBlank) ?: animal.code,fontFamily=Poppins,fontSize=13.sp,fontWeight=FontWeight.SemiBold,
                     color=LivestockVisuals.Ink,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(animal.code+" - "+animal.species,fontFamily=Poppins,fontSize=11.sp,color=LivestockVisuals.Secondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                farmName?.let {
+                    Text(it, fontFamily = Poppins, fontSize = 10.sp, color = LivestockVisuals.Secondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             LsText(stringResource(when(animal.status) { AnimalStatus.ACTIVO->R.string.ls_badge_active;AnimalStatus.INACTIVO->R.string.ls_badge_inactive;AnimalStatus.VENDIDO->R.string.ls_badge_sold;AnimalStatus.FALLECIDO->R.string.ls_badge_dead }),Modifier.background(background,RoundedCornerShape(10.dp)).padding(horizontal=8.dp,vertical=5.dp),size=10,bold=true,color=foreground)
             if(onClick!=null) Icon(painterResource(R.drawable.ls_chevron_official),null,tint=Color.Unspecified,modifier=Modifier.size(8.25.dp,14.5.dp))

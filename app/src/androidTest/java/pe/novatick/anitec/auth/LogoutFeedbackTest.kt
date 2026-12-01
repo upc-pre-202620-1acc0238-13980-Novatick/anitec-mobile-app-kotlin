@@ -8,7 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
-import pe.novatick.anitec.LoginScreen
+import pe.novatick.anitec.features.auth.presentation.LoginScreen
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.AuthProblem
 import pe.novatick.anitec.features.auth.presentation.Notice

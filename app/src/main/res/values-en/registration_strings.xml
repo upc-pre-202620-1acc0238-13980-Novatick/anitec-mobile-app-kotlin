@@ -13,7 +13,6 @@
     <string name="reg_wait">Wait a moment before trying again.</string>
     <string name="reg_not_pending">Could not continue verification. You can return to sign in.</string>
     <string name="reg_unavailable">Could not prepare the email request. The operation is not confirmed.</string>
-    <string name="reg_environment">The environment does not allow this operation.</string>
     <string name="reg_uncertain">The result could not be confirmed. Do not retry automatically; you can continue from sign in.</string>
     <string name="reg_error">Could not complete the request.</string>
     <string name="reg_pending">Email delivery is unconfirmed.</string>

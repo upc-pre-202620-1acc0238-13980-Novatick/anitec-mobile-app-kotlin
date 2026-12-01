@@ -33,4 +33,78 @@ class VisitsViewModelTest {
  @Test fun lateOwnerResponseCannotReplaceNewAnimalChoices()=runTest{val gate=CompletableDeferred<Unit>();val f=object:Fake(){override suspend fun animals(farmerId:String):Inventory{if(farmerId=="owner")withContext(NonCancellable){gate.await()};return super.animals(farmerId)}};val vm=vm(f,StandardTestDispatcher(testScheduler));vm.begin();advanceUntilIdle();vm.chooseOwner("owner");runCurrent();vm.chooseOwner("other");runCurrent();gate.complete(Unit);advanceUntilIdle();assertEquals("animal-other",vm.state.value.form.animals.value!!.single().id);vm.close()}
  @Test fun detailPermissionFailureDoesNotDisplayOldVisit()=runTest{val f=Fake();val vm=vm(f,StandardTestDispatcher(testScheduler));vm.select(HomeVisit("id",null,"Owner",0,"PROGRAMADA",null));f.denied=true;vm.loadDetail("id",VisitDay(0,1));advanceUntilIdle();assertNull(vm.state.value.detail);assertEquals(403,vm.state.value.detailError!!.status);vm.close()}
  @Test fun cancellationErasesLatePostResultAndAllSessionData()=runTest{val gate=CompletableDeferred<Unit>();val f=object:Fake(){override suspend fun scheduleVisit(farmerId:String,animalId:String,scheduledAt:String,reason:String):String{withContext(NonCancellable){gate.await()};return "late"}};val vm=vm(f,StandardTestDispatcher(testScheduler));vm.begin("owner","animal-owner");advanceUntilIdle();input(vm);vm.save();runCurrent();vm.close();gate.complete(Unit);advanceUntilIdle();assertNull(vm.state.value.form.confirmed);assertNull(vm.state.value.agenda.value);assertNull(vm.state.value.form.owner)}
+ @Test fun displayStatusComparesInstantsAcrossTheLimaAndUtcDateBoundary() {
+  val now = java.time.Instant.parse("2026-12-02T01:00:00Z").toEpochMilli()
+  fun visit(at: String, status: String = "PROGRAMADA") =
+   HomeVisit("test", "Luna", "QA", java.time.Instant.parse(at).toEpochMilli(), status, "QA", "animal", "owner")
+  val zone = TimeZone.getTimeZone("America/Lima")
+  val localDay = VisitDay.current(now, zone)
+  val laterToday = visit("2026-12-02T02:00:00Z")
+  val earlierToday = visit("2026-12-01T21:59:59Z")
+  assertTrue(localDay.contains(laterToday.time))
+  assertTrue(localDay.contains(earlierToday.time))
+  assertEquals(VisitDisplayStatus.SCHEDULED, laterToday.displayStatus(now))
+  assertEquals(VisitDisplayStatus.OVERDUE, earlierToday.displayStatus(now))
+  assertEquals(VisitDisplayStatus.SCHEDULED, visit("2026-12-03T12:00:00Z").displayStatus(now))
+  assertEquals(VisitDisplayStatus.OVERDUE, visit("2026-11-30T12:00:00Z").displayStatus(now))
+  assertEquals(VisitDisplayStatus.OVERDUE, visit("2026-12-02T01:00:00Z").displayStatus(now))
+  assertEquals(VisitDisplayStatus.COMPLETED, earlierToday.copy(status = "COMPLETADA").displayStatus(now))
+  assertEquals(VisitDisplayStatus.CANCELLED, earlierToday.copy(status = "CANCELADA").displayStatus(now))
+  assertTrue(earlierToday.hasCareRegistrationContext())
+  assertFalse(earlierToday.copy(status = "COMPLETADA").hasCareRegistrationContext())
+ }
+
+ @Test fun registrationUsesFreshAgendaAndClearsWhenTheVisitIsCompleted() = runTest {
+  val f = Fake()
+  val linked = HomeVisit("linked", "Luna", "QA", 5, "PROGRAMADA", "QA", "animal", "owner")
+  val vm = vm(f, StandardTestDispatcher(testScheduler))
+  vm.select(linked)
+  assertFalse(vm.state.value.detailVerified)
+  vm.loadDetail(linked.id, VisitDay.current(linked.time))
+  advanceUntilIdle()
+  assertFalse(vm.state.value.detailVerified)
+  assertEquals(404, vm.state.value.detailError?.status)
+  f.visits.add(linked)
+  vm.loadDetail(linked.id, VisitDay.current(linked.time))
+  advanceUntilIdle()
+  assertTrue(vm.state.value.detailVerified)
+  assertTrue(vm.state.value.detail!!.hasCareRegistrationContext())
+  f.visits[0] = linked.copy(status = "COMPLETADA")
+  vm.careRecorded(linked)
+  advanceUntilIdle()
+  assertEquals("COMPLETADA", vm.state.value.detail?.status)
+  assertFalse(vm.state.value.detail!!.hasCareRegistrationContext())
+  assertEquals(1L, vm.state.value.revision)
+  vm.close()
+ }
+ @Test fun uncertainRescheduleReconcilesByRealIdAndInstantWithoutRepeatingPatch() = runTest {
+  val source = HomeVisit("linked", "Luna", "QA", -1, "PROGRAMADA", "QA", "animal", "owner")
+  val repo = object : Fake() {
+   override suspend fun rescheduleVisit(visit: HomeVisit, scheduledAt: Long): HomeVisit {
+    calls++
+    visits[0] = visit.copy(time = scheduledAt)
+    throw AuthFailure(AuthProblem.NETWORK)
+   }
+  }
+  repo.visits.add(source)
+  val vm = vm(repo, StandardTestDispatcher(testScheduler))
+  vm.select(source)
+  assertFalse(vm.canReschedule())
+  vm.loadDetail(source.id, VisitDay.current(source.time, TimeZone.getTimeZone("UTC")))
+  advanceUntilIdle()
+  vm.beginReschedule()
+  vm.rescheduleDate("2099-01-02")
+  vm.rescheduleTime("10:30")
+  vm.saveReschedule()
+  advanceUntilIdle()
+  assertTrue(vm.state.value.reschedule.uncertain)
+  vm.saveReschedule()
+  vm.checkReschedule()
+  advanceUntilIdle()
+  assertEquals(1, repo.calls)
+  assertEquals(repo.visits.single(), vm.state.value.reschedule.confirmed)
+  assertEquals(repo.visits.single(), vm.state.value.agenda.value?.single())
+  assertEquals(1L, vm.state.value.revision)
+  vm.close()
+ }
 }

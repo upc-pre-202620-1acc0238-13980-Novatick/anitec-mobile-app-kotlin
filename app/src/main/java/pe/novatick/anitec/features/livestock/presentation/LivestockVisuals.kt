@@ -42,7 +42,8 @@ internal object LivestockVisuals {
         if(icon!=null) {Icon(painterResource(icon),null,modifier=Modifier.size(iconSize.dp));Spacer(Modifier.width(8.dp))}
         LsText(label,bold=true,color=if(enabled) Color.White else PrimaryGreen)
     } else OutlinedButton(onClick,modifier.heightIn(min=48.dp),enabled=enabled,shape=RoundedCornerShape(14.dp),
-        border=BorderStroke(1.dp,PrimaryGreenAccent),colors=ButtonDefaults.outlinedButtonColors(contentColor=PrimaryGreen)) {
+        border=BorderStroke(1.dp,PrimaryGreenAccent),colors=ButtonDefaults.outlinedButtonColors(containerColor=if(icon!=null) Color.White else Color.Transparent,contentColor=PrimaryGreen)) {
+        if(icon!=null) {Icon(painterResource(icon),null,modifier=Modifier.size(iconSize.dp));Spacer(Modifier.width(8.dp))}
         LsText(label,bold=true,color=PrimaryGreen)
     }
 }

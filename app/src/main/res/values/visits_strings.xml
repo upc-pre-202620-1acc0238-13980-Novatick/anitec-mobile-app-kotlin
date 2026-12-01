@@ -18,6 +18,10 @@
     <string name="vis_private_agenda">La visita se guardará en tu agenda veterinaria.</string>
     <string name="vis_save">Guardar visita</string>
     <string name="vis_save_short">Guardar</string>
+    <string name="vis_reschedule">Reprogramar visita</string>
+    <string name="vis_reschedule_uncertain">No se pudo confirmar el nuevo horario. Consulta la agenda antes de volver a intentarlo.</string>
+    <string name="vis_reschedule_conflict">La cita cambió o el nuevo horario no quedó confirmado. Se consultó la agenda.</string>
+    <string name="vis_view_attention">Ver atención</string>
     <string name="vis_saving">Guardando visita…</string>
     <string name="vis_saved">Visita programada.</string>
     <string name="vis_read_error">No se pudieron consultar las visitas. Reintenta cuando tengas conexión.</string>
