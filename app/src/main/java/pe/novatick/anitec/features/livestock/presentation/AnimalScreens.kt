@@ -91,12 +91,13 @@ import pe.novatick.anitec.ui.theme.Poppins
     var focused by remember {mutableStateOf(false)}
     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
         LsText(label,size=12)
-        BasicTextField(value,onChange,singleLine=true,enabled=enabled,textStyle=TextStyle(fontFamily=Poppins,fontSize=12.sp,color=LivestockVisuals.Ink),
+        BasicTextField(value,onChange,singleLine=true,enabled=enabled,textStyle=TextStyle(fontFamily=Poppins,fontSize=12.sp,lineHeight=19.sp,
+            platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=true),color=LivestockVisuals.Ink),
             cursorBrush=SolidColor(PrimaryGreen),modifier=Modifier.fillMaxWidth().testTag(tag).onFocusChanged {focused=it.isFocused}.semantics {
                 contentDescription=label
                 if(errorText!=null) error(errorText)
             },decorationBox={editor ->
-                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).background(LivestockVisuals.Pale,RoundedCornerShape(13.dp))
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).background(LivestockVisuals.Pale,RoundedCornerShape(13.dp))
                     .border(1.dp,if(errorText!=null) Color(0xFFAE4141) else if(focused) PrimaryGreen else Color.Transparent,RoundedCornerShape(13.dp))
                     .padding(start=13.dp,end=if(trailing==null) 13.dp else 0.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).padding(vertical=12.dp)) {

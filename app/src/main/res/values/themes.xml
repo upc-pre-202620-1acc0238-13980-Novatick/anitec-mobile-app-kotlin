@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.AniTec" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.AniTec.Base" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#57CF7B</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Theme.AniTec" parent="Theme.AniTec.Base" />
 </resources>

@@ -1,35 +1,22 @@
 package pe.novatick.anitec.features.auth.presentation
 
 import pe.novatick.anitec.R
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,10 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import pe.novatick.anitec.features.auth.domain.AuthProblem
 import pe.novatick.anitec.features.auth.presentation.Notice
@@ -49,8 +33,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,57 +80,9 @@ fun LoginScreen(
         Notice.VERIFIED -> R.string.reg_verified
     }) }
 
-    val fieldBackgroundColor = Color(0xFFF3F5F8)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // 1. HEADER CONTENEDOR (Permite la superposición de la imagen sobre la curva)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(480.dp) // Altura suficiente para que el brazo sobresalga abajo a la derecha
-        ) {
-            // A. Fondo Verde Recortado
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(520.dp)
-                    .clip(LoginHeaderShape)
-                    .background(PrimaryGreenAccent)
-            ) {
-                Text(
-                    text = stringResource(R.string.auth_title),
-                    color = Color.White,
-                    fontFamily = Poppins,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 38.sp,
-                    lineHeight = 44.sp,
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .align(Alignment.BottomStart)
-                        .padding(start = 24.dp, bottom = 180.dp)
-                )
-            }
-
-            // B. Imagen de la mano con el celular (Superpuesta y pegada a la derecha)
-            Image(
-                painter = painterResource(id = R.drawable.login_hands_phone),
-                contentDescription = stringResource(R.string.auth_illustration),
-                contentScale = ContentScale.FillHeight,
-                modifier = Modifier
-                    .height(520.dp)
-                    .align(Alignment.TopEnd)
-                    .offset(x = (15).dp)
-                    .statusBarsPadding()
-            )
-        }
+    AuthViewport {
+        AuthIllustratedHeader(stringResource(R.string.auth_title), R.drawable.login_hands_phone,
+            stringResource(R.string.auth_illustration), LoginHeaderShape, login = true)
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -156,7 +90,6 @@ fun LoginScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
         ) {
             // Campo Email
@@ -169,32 +102,8 @@ fun LoginScreen(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            TextField(
-                value = email,
-                onValueChange = { email = it },
-                enabled = !busy,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.auth_email_hint),
-                        fontFamily = Poppins,
-                        color = NeutralSlate,
-                        fontSize = 14.sp
-                    )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                shape = RoundedCornerShape(12.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = fieldBackgroundColor,
-                    unfocusedContainerColor = fieldBackgroundColor,
-                    disabledContainerColor = fieldBackgroundColor,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            )
+            AuthTextField(email, { email = it }, stringResource(R.string.auth_email_hint), !busy,
+                keyboardType = KeyboardType.Email)
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -208,44 +117,9 @@ fun LoginScreen(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            TextField(
-                value = password,
-                onValueChange = { password = it },
-                enabled = !busy,
-                placeholder = {
-                    Text(
-                        text = "*************",
-                        fontFamily = Poppins,
-                        color = NeutralSlate,
-                        fontSize = 14.sp
-                    )
-                },
-                singleLine = true,
-                visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    val eyeIcon = if (isPasswordVisible) R.drawable.ic_eye_on else R.drawable.ic_eye_off
-                    IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                        Icon(
-                            painter = painterResource(id = eyeIcon),
-                            contentDescription = stringResource(R.string.auth_toggle_password),
-                            tint = NeutralSlate,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = fieldBackgroundColor,
-                    unfocusedContainerColor = fieldBackgroundColor,
-                    disabledContainerColor = fieldBackgroundColor,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            )
+            AuthTextField(password, { password = it }, "*************", !busy,
+                keyboardType = KeyboardType.Password, passwordVisible = isPasswordVisible,
+                onTogglePassword = { isPasswordVisible = !isPasswordVisible })
 
             // Olvidé mi contraseña
             Box(
@@ -303,7 +177,7 @@ fun LoginScreen(
                 enabled = !busy && !logoutBlocked && email.isNotBlank() && password.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .heightIn(min = 54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PrimaryGreenAccent,

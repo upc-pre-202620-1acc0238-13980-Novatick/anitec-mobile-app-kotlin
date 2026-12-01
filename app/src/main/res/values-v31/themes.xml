@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AniTec" parent="Theme.AniTec.Base">
+        <item name="android:windowSplashScreenBackground">#57CF7B</item>
+    </style>
+</resources>

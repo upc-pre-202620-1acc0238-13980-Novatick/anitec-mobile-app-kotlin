@@ -3,6 +3,9 @@ package pe.novatick.anitec.auth
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -21,6 +24,7 @@ import pe.novatick.anitec.*
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.auth.presentation.*
+import pe.novatick.anitec.ui.components.WithGreenStatusBar
 import pe.novatick.anitec.ui.theme.AniTecTheme
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -117,8 +121,15 @@ class OtpInteractionTest {
     }
     private fun screen(vm: RegistrationViewModel,manual: Boolean=false,finished: AtomicBoolean=AtomicBoolean(false)) {
         compose.setContent {
+            if (manual) {
+                val activity = LocalActivity.current as? ComponentActivity
+                DisposableEffect(activity) {
+                    activity?.enableEdgeToEdge()
+                    onDispose { }
+                }
+            }
             val state by vm.uiState.collectAsState()
-            AniTecTheme { Box(Modifier.fillMaxSize()) {
+            AniTecTheme { WithGreenStatusBar { Box(Modifier.fillMaxSize()) {
                 VerifyEmailScreen(state,onVerify=vm::verify,onChangeEmailClick={vm.abandon(true)},onResend={vm.resend(it,"es")},onLogin={vm.abandon()},
                     passwordDraft=vm::passwordDraftForEntry,onPasswordChange=vm::updatePasswordDraft,onDismissPassword=vm::dismissPasswordPrompt)
                 if(manual) Row(Modifier.align(Alignment.BottomCenter)) {
@@ -128,7 +139,7 @@ class OtpInteractionTest {
                     }) { Text("Copiar 001234") }
                     Button(onClick={finished.set(true)}) { Text("Finalizar revisión") }
                 }
-            } }
+            } } }
         }
     }
     @Test fun sixCellsReviewSurface() {
