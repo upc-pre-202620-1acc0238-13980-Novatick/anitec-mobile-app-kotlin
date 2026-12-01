@@ -2,6 +2,7 @@ package pe.novatick.anitec.linking
 import android.content.res.Configuration
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -91,11 +92,12 @@ class VisitsUiTest {
     }
    }
   }
-  compose.onNodeWithTag("visit_future").assertTextContains("Programada")
-  compose.onNodeWithTag("visit_completed").assertTextContains("Completada")
-  compose.onNodeWithTag("visit_cancelled").assertTextContains("Cancelada")
-  compose.onNodeWithTag("visit_expired").assertTextContains("Vencida").performClick()
-  compose.onNodeWithText("Vencida", substring = false).assertIsDisplayed()
+  fun hasStatus(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label)
+  compose.onNodeWithTag("visit_future").assert(hasStatus("Pendiente"))
+  compose.onNodeWithTag("visit_completed").assert(hasStatus("Completada"))
+  compose.onNodeWithTag("visit_cancelled").assert(hasStatus("Cancelada"))
+  compose.onNodeWithTag("visit_expired").assert(hasStatus("Atrasada")).performClick()
+  compose.onNodeWithText("Atrasada", substring = false).assertIsDisplayed()
  }
 
 }

@@ -1,6 +1,7 @@
 package pe.novatick.anitec.features.linking.presentation
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -26,11 +27,13 @@ import pe.novatick.anitec.ui.theme.*
 }
 @Composable internal fun FarmerVisitCards(items:List<FarmerVisit>,select:(FarmerVisit)->Unit){
  Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {items.forEach{item->val v=item.visit
+  val scheduledInk = Color(0xFF7A4900)
+  val scheduledBackground = Color(0xFFFFF1D6)
   Surface(onClick={select(item)},Modifier.fillMaxWidth().heightIn(min=66.dp).testTag("farmer_visit_"+v.id),shape=RoundedCornerShape(15.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)){
    Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-    Surface(Modifier.width(40.dp).heightIn(min=44.dp),shape=RoundedCornerShape(11.dp),color=VisitDisplayStatus.SCHEDULED.style().background){Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
-     LsText(visitDate(v.time,"d"),size=16,bold=true,color=VisitDisplayStatus.SCHEDULED.style().foreground)
-     LsText(visitDate(v.time,"MMM").uppercase(LocalConfiguration.current.locales[0]),size=7,bold=true,color=VisitDisplayStatus.SCHEDULED.style().foreground)
+    Surface(Modifier.width(40.dp).heightIn(min=44.dp),shape=RoundedCornerShape(11.dp),color=scheduledBackground){Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
+     LsText(visitDate(v.time,"d"),size=16,bold=true,color=scheduledInk)
+     LsText(visitDate(v.time,"MMM").uppercase(LocalConfiguration.current.locales[0]),size=7,bold=true,color=scheduledInk)
     }}
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
      LsText(listOfNotNull(v.animal,v.reason?.takeIf(String::isNotBlank)).joinToString(" · "),size=11,bold=true)
@@ -38,7 +41,11 @@ import pe.novatick.anitec.ui.theme.*
       Icon(painterResource(R.drawable.ic_clock),null,Modifier.size(14.dp),tint=Color.Unspecified)
       LsText(visitTime(v.time)+" · "+item.vetName,Modifier.weight(1f),size=9,color=NeutralSlate)
      }
-     VisitStatusBadge(VisitDisplayStatus.SCHEDULED)
+     Row(Modifier.background(scheduledBackground, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      Icon(painterResource(R.drawable.ic_clock), null, Modifier.size(12.dp), tint = scheduledInk)
+      LsText(stringResource(R.string.lk_visit_scheduled), size = 10, bold = true, color = scheduledInk)
+     }
     }
     Icon(painterResource(R.drawable.visit_chevron_official),null,Modifier.size(17.dp),tint=Color.Unspecified)
    }

@@ -54,14 +54,14 @@ internal fun VisitRows(items: List<HomeVisit>, select: ((HomeVisit) -> Unit)?) {
     val status = item.displayStatus(now)
     val modifier = Modifier.fillMaxWidth().testTag("visit_" + item.id)
     Row(
-     (if (select == null) modifier else modifier.clickable { select(item) }).padding(horizontal = 10.dp, vertical = 9.dp),
+     (if (select == null) modifier else modifier.clickable { select(item) }).padding(horizontal = 10.dp, vertical = 13.dp),
      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-     LsText(visitTime(item.time), size = 10, bold = true, color = LivestockVisuals.Ink)
+     LsText(visitTime(item.time), size = 10, bold = true, color = PrimaryGreen)
+     VisitStatusDot(status)
      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       LsText(item.reason?.takeIf(String::isNotBlank) ?: stringResource(R.string.lk_visit), size = 11, bold = true)
-      LsText(listOfNotNull(item.animal, item.farmer).joinToString(" · "), size = 10, color = LivestockVisuals.Secondary)
-      VisitStatusBadge(status)
+      LsText(listOfNotNull(item.animal, item.farmer).joinToString(" · "), size = 9, color = NeutralSlate)
      }
      if (select != null) Icon(painterResource(R.drawable.visit_chevron_official), null, Modifier.size(17.dp), tint = Color.Unspecified)
     }
@@ -124,16 +124,37 @@ internal fun VisitRows(items: List<HomeVisit>, select: ((HomeVisit) -> Unit)?) {
 @Composable internal fun VisitDetailInformation(item:HomeVisit,vetName:String,animalLabel:String=item.animal ?: item.animalId.orEmpty(),activityType:String?=null){
    val state = item.displayStatus(rememberVisitClock(listOf(item)))
    val style = state.style()
-   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = style.background) {
-    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-     Box(Modifier.size(50.dp).background(Color.White.copy(alpha = .65f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-      Icon(painterResource(style.icon), null, Modifier.size(28.dp), tint = style.foreground)
+   val bannerColor = when (state) {
+    VisitDisplayStatus.OVERDUE -> Color(0xFFB84047)
+    VisitDisplayStatus.CANCELLED, VisitDisplayStatus.UNKNOWN -> Color(0xFF596572)
+    else -> PrimaryGreenAccent
+   }
+   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = bannerColor) {
+    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+     Box(Modifier.size(53.dp).background(Color.White.copy(alpha = .16f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+      if (state == VisitDisplayStatus.OVERDUE) {
+       Box(Modifier.size(32.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+        LsText("!", size = 20, bold = true, color = bannerColor)
+       }
+      } else {
+       Icon(painterResource(R.drawable.visit_banner_calendar_official), null, Modifier.size(32.dp), tint = Color.Unspecified)
+      }
      }
      Column(Modifier.weight(1f)) {
-      LsText(visitDate(item.time, "EEEE, d MMMM").uppercase(LocalConfiguration.current.locales[0]), size = 9, bold = true, color = style.foreground)
-      LsText(visitTime(item.time), size = 27, bold = true, color = style.foreground)
-      LsText(stringResource(style.label), size = 11, bold = true, color = style.foreground)
+      LsText(visitDate(item.time, "EEEE, d MMMM").uppercase(LocalConfiguration.current.locales[0]), size = 8, bold = true, color = Color.White)
+      LsText(visitTime(item.time), size = 28, bold = true, color = Color.White)
+      if (state != VisitDisplayStatus.SCHEDULED || activityType != null) {
+       val label = if (state == VisitDisplayStatus.SCHEDULED) R.string.lk_visit_scheduled else style.label
+       LsText(stringResource(label), size = 9, color = Color.White)
+      }
      }
+    }
+   }
+   if (state == VisitDisplayStatus.SCHEDULED && activityType == null) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = style.halo,
+     border = BorderStroke(1.dp, style.dot)) {
+     LsText(stringResource(style.label), Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+      size = 11, bold = true, color = LivestockVisuals.Ink)
     }
    }
    LsText(stringResource(R.string.vis_information),Modifier.padding(top=8.dp),bold=true)
