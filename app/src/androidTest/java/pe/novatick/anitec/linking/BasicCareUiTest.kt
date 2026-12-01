@@ -1,6 +1,7 @@
 package pe.novatick.anitec.linking
 import android.content.res.Configuration
 import androidx.compose.runtime.*
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.text.AnnotatedString
@@ -95,7 +96,10 @@ class BasicCareUiTest {
  @Test fun englishOwnerReadsLatestWithoutWriteActions()=owner("en")
  @Test fun profileDraftCancelsEditsAndSavesComponentsTogether() {
   val repo = Fake(clinicalWritesEnabled = true)
+  lateinit var focusManager: FocusManager
   open("es") {
+   val currentFocusManager = LocalFocusManager.current
+   SideEffect { focusManager = currentFocusManager }
    VeterinaryLinkingShell(repo, Profile(DebugLinkingRepository.VET, "qa@example.invalid", "QA", "Vet", Role.VETERINARIO), {})
   }
   compose.onNodeWithText(text(R.string.lk_farmers)).performClick()
@@ -105,7 +109,7 @@ class BasicCareUiTest {
   tap("vet_care_unavailable")
   compose.onNodeWithTag("care_title").performScrollTo().performTextInput("Control QA")
   compose.onNodeWithTag("care_description").performScrollTo().performTextInput("Control sintético")
-  androidx.test.espresso.Espresso.closeSoftKeyboard()
+  compose.runOnIdle { focusManager.clearFocus() }
 
   tap("cl_add_treatment")
   compose.onNodeWithText(text(R.string.cl_treatment_title)).assertIsDisplayed()

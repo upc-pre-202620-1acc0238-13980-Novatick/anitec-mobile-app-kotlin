@@ -1,7 +1,6 @@
 package pe.novatick.anitec.features.linking.presentation
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -25,26 +24,22 @@ import pe.novatick.anitec.ui.theme.*
  val owner=LocalLifecycleOwner.current
  DisposableEffect(owner,vm){val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_RESUME)vm.load()};owner.lifecycle.addObserver(observer);onDispose{owner.lifecycle.removeObserver(observer)}}
 }
-@Composable internal fun FarmerVisitCards(items:List<FarmerVisit>,select:(FarmerVisit)->Unit){
+@Composable internal fun FarmerVisitCards(items:List<FarmerVisit>,now:Long,select:(FarmerVisit)->Unit){
  Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {items.forEach{item->val v=item.visit
-  val scheduledInk = Color(0xFF7A4900)
-  val scheduledBackground = Color(0xFFFFF1D6)
+  val status=v.displayStatus(now)
+  val style=status.style()
   Surface(onClick={select(item)},Modifier.fillMaxWidth().heightIn(min=66.dp).testTag("farmer_visit_"+v.id),shape=RoundedCornerShape(15.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)){
    Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-    Surface(Modifier.width(40.dp).heightIn(min=44.dp),shape=RoundedCornerShape(11.dp),color=scheduledBackground){Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
-     LsText(visitDate(v.time,"d"),size=16,bold=true,color=scheduledInk)
-     LsText(visitDate(v.time,"MMM").uppercase(LocalConfiguration.current.locales[0]),size=7,bold=true,color=scheduledInk)
+    Surface(Modifier.widthIn(min=40.dp).heightIn(min=44.dp),shape=RoundedCornerShape(11.dp),color=style.fill){Column(Modifier.padding(horizontal=5.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
+     LsText(visitDate(v.time,"d"),size=16,bold=true,color=style.ink)
+     LsText(visitDate(v.time,"MMM").uppercase(LocalConfiguration.current.locales[0]),size=7,bold=true,color=style.ink)
     }}
+    VisitStatusDot(status)
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
      LsText(listOfNotNull(v.animal,v.reason?.takeIf(String::isNotBlank)).joinToString(" · "),size=11,bold=true)
      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
       Icon(painterResource(R.drawable.ic_clock),null,Modifier.size(14.dp),tint=Color.Unspecified)
       LsText(visitTime(v.time)+" · "+item.vetName,Modifier.weight(1f),size=9,color=NeutralSlate)
-     }
-     Row(Modifier.background(scheduledBackground, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
-      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      Icon(painterResource(R.drawable.ic_clock), null, Modifier.size(12.dp), tint = scheduledInk)
-      LsText(stringResource(R.string.lk_visit_scheduled), size = 10, bold = true, color = scheduledInk)
      }
     }
     Icon(painterResource(R.drawable.visit_chevron_official),null,Modifier.size(17.dp),tint=Color.Unspecified)
@@ -52,7 +47,7 @@ import pe.novatick.anitec.ui.theme.*
   }
  }}
 }
-@Composable private fun FarmerVisitsRead(s:FarmerVisitsState,retry:()->Unit,content:@Composable (List<FarmerVisit>)->Unit){
+@Composable private fun FarmerVisitsRead(s:FarmerVisitsState,retry:()->Unit,content:@Composable (List<FarmerVisit>,Long)->Unit){
  if(s.loading)LsLoading(stringResource(R.string.lk_loading))
  s.error?.let{VisitReadError(it);LsAction(stringResource(R.string.lk_reload),retry)}
  val source = s.items
@@ -62,7 +57,7 @@ import pe.novatick.anitec.ui.theme.*
    Icon(painterResource(R.drawable.ic_calendar),null,Modifier.size(28.dp),tint=NeutralSlate)
    LsText(stringResource(R.string.fv_empty),size=12,color=NeutralSlate)
   }
- }else content(it)}
+ }else content(it,now)}
 }
 @Composable fun FarmerUpcomingHome(vm:FarmerVisitsViewModel,all:()->Unit,select:(FarmerVisit)->Unit){
  RefreshFarmerVisits(vm);val s by vm.state.collectAsState()
@@ -71,13 +66,13 @@ import pe.novatick.anitec.ui.theme.*
    LsText(stringResource(R.string.ls_upcoming_visits),bold=true)
    TextButton(all){LsText(stringResource(R.string.ls_view_visits),size=11,bold=true,color=PrimaryGreen)}
   }
-  FarmerVisitsRead(s,vm::load){FarmerVisitCards(it.take(3),select)}
+  FarmerVisitsRead(s,vm::load){items,now->FarmerVisitCards(items.take(3),now,select)}
  }
 }
 @Composable fun FarmerUpcomingScreen(vm:FarmerVisitsViewModel,back:()->Unit,select:(FarmerVisit)->Unit){
  RefreshFarmerVisits(vm);val s by vm.state.collectAsState()
  AnimalPage(stringResource(R.string.ls_upcoming_visits),back,subtitle=stringResource(R.string.fv_subtitle)){
-  FarmerVisitsRead(s,vm::load){FarmerVisitCards(it,select)}
+  FarmerVisitsRead(s,vm::load){items,now->FarmerVisitCards(items,now,select)}
  }
 }
 @Composable fun FarmerVisitDetailScreen(vm:FarmerVisitsViewModel,id:String,back:()->Unit){

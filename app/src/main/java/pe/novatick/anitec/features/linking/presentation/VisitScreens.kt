@@ -172,7 +172,6 @@ private fun VisitRescheduleModal(vm: VisitsViewModel, form: VisitRescheduleState
 }
 @Composable internal fun VisitDetailInformation(item:HomeVisit,vetName:String,animalLabel:String=item.animal ?: item.animalId.orEmpty(),activityType:String?=null){
    val state = item.displayStatus(rememberVisitClock(listOf(item)))
-   val style = state.style()
    val bannerColor = when (state) {
     VisitDisplayStatus.OVERDUE -> Color(0xFFB84047)
     VisitDisplayStatus.CANCELLED, VisitDisplayStatus.UNKNOWN -> Color(0xFF596572)
@@ -192,20 +191,10 @@ private fun VisitRescheduleModal(vm: VisitsViewModel, form: VisitRescheduleState
      Column(Modifier.weight(1f)) {
       LsText(visitDate(item.time, "EEEE, d MMMM").uppercase(LocalConfiguration.current.locales[0]), size = 8, bold = true, color = Color.White)
       LsText(visitTime(item.time), size = 28, bold = true, color = Color.White)
-      if (state != VisitDisplayStatus.SCHEDULED || activityType != null) {
-       val label = if (state == VisitDisplayStatus.SCHEDULED) R.string.lk_visit_scheduled else style.label
-       LsText(stringResource(label), size = 9, color = Color.White)
-      }
      }
     }
    }
-   if (state == VisitDisplayStatus.SCHEDULED && activityType == null) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = style.halo,
-     border = BorderStroke(1.dp, style.dot)) {
-     LsText(stringResource(style.label), Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-      size = 11, bold = true, color = LivestockVisuals.Ink)
-    }
-   }
+   VisitStatusStrip(state)
    LsText(stringResource(R.string.vis_information),Modifier.padding(top=8.dp),bold=true)
    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,LivestockVisuals.Border),color=Color.White){Column{
     VisitInfo(R.drawable.visit_animal_official,22,16,stringResource(R.string.vis_animal),animalLabel)
@@ -380,7 +369,7 @@ internal fun CivilDatePicker(
       val contentLabel = careDateLabel(civilDay, locale)
       Surface(
        onClick = { choose(civilDay) }, enabled = enabled, color = Color.Transparent, shape = CircleShape,
-       modifier = Modifier.weight(1f).height(44.dp).testTag("vis_pick_" + civilDay).semantics {
+       modifier = Modifier.weight(1f).heightIn(min=44.dp).testTag("vis_pick_" + civilDay).semantics {
         contentDescription = contentLabel
         selected = isSelected
         if (isToday) stateDescription = todayLabel

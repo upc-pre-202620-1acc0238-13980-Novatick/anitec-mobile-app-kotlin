@@ -48,7 +48,8 @@ internal fun ClinicalTextField(
    LsText(label, size = 12)
    BasicTextField(
     value, update, enabled = enabled, minLines = 3, maxLines = 5,
-    textStyle = TextStyle(fontFamily = Poppins, fontSize = 12.sp, color = LivestockVisuals.Ink),
+    textStyle = TextStyle(fontFamily = Poppins, fontSize = 12.sp, lineHeight = 19.sp,
+     platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true), color = LivestockVisuals.Ink),
     cursorBrush = SolidColor(accent),
     modifier = Modifier.fillMaxWidth().heightIn(min = 86.dp)
      .background(LivestockVisuals.Pale, RoundedCornerShape(13.dp)).padding(13.dp)

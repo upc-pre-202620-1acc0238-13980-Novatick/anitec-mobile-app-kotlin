@@ -3,10 +3,8 @@ package pe.novatick.anitec.features.auth.presentation
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,17 +12,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,22 +35,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
-import pe.novatick.anitec.features.auth.presentation.*
-import androidx.compose.material3.TextField
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
@@ -61,16 +51,15 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pe.novatick.anitec.R
 import pe.novatick.anitec.ui.components.VerifyHeaderShape
 import pe.novatick.anitec.ui.theme.NeutralDark
-import pe.novatick.anitec.ui.theme.NeutralSlate
 import pe.novatick.anitec.ui.theme.Poppins
 import pe.novatick.anitec.ui.theme.PrimaryGreen
 import pe.novatick.anitec.ui.theme.PrimaryGreenAccent
+import pe.novatick.anitec.ui.theme.PrimaryGreenLight
 
 @Composable
 fun VerifyEmailScreen(
@@ -90,7 +79,6 @@ fun VerifyEmailScreen(
         clock=System.currentTimeMillis()
     }
     val secondaryColor=NeutralDark.copy(alpha=0.72f)
-    val actionColor=androidx.compose.ui.graphics.lerp(PrimaryGreen,NeutralDark,0.3f)
     val waiting=(state.waitUntil ?: 0)>clock
     val verifyWaiting=(state.verifyWaitUntil ?: 0)>clock
 
@@ -100,36 +88,23 @@ fun VerifyEmailScreen(
             title={ Text(stringResource(R.string.reg_resend_dialog_title),fontFamily=Poppins,fontSize=18.sp,fontWeight=FontWeight.SemiBold) },
             text={ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.reg_resend_dialog_copy),fontFamily=Poppins,fontSize=14.sp,color=secondaryColor)
-                TextField(value=passwordDraft(),onValueChange=onPasswordChange,singleLine=true,
-                    label={ Text(stringResource(R.string.reg_password),fontFamily=Poppins) },
-                    visualTransformation=PasswordVisualTransformation(),
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
-                    textStyle=androidx.compose.ui.text.TextStyle(fontFamily=Poppins,fontSize=14.sp),
-                    modifier=Modifier.testTag("resend_password_dialog"))
+                AuthTextField(passwordDraft(), onPasswordChange, stringResource(R.string.reg_password), !state.busy,
+                    keyboardType = KeyboardType.Password, modifier = Modifier.testTag("resend_password_dialog"))
                 if(state.issue==pe.novatick.anitec.features.auth.domain.RegistrationIssue.CONTEXT)
                     AuthMessage(stringResource(R.string.reg_context_error),isError=true)
             } },
-            confirmButton={ androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=actionColor),onClick={ onResend(passwordDraft()) },enabled=passwordDraft().isNotEmpty() && !state.busy) {
+            confirmButton={ androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=PrimaryGreen),onClick={ onResend(passwordDraft()) },enabled=passwordDraft().isNotEmpty() && !state.busy) {
                 Text(stringResource(R.string.reg_resend),fontFamily=Poppins) } },
-            dismissButton={ androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=actionColor),onClick=onDismissPassword) { Text(stringResource(R.string.reg_cancel),fontFamily=Poppins) } }
+            dismissButton={ androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=PrimaryGreen),onClick=onDismissPassword) { Text(stringResource(R.string.reg_cancel),fontFamily=Poppins) } }
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
+    AuthViewport {
         // 1. ENCABEZADO CURVO VERDE
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .heightIn(min = 126.dp)
                 .clip(VerifyHeaderShape)
                 .background(PrimaryGreenAccent),
             contentAlignment = Alignment.Center
@@ -144,7 +119,7 @@ fun VerifyEmailScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .statusBarsPadding()
-                    .padding(bottom = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
             )
         }
 
@@ -171,11 +146,11 @@ fun VerifyEmailScreen(
                 fontFamily = Poppins,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
-                color = actionColor,
+                color = PrimaryGreen,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             // Campo Input de 6 dígitos
             OtpInputField(
@@ -185,14 +160,14 @@ fun VerifyEmailScreen(
                 isError = state.errorCode in listOf("INVALID_CODE","CODE_EXPIRED","CODE_ATTEMPTS_EXCEEDED")
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Texto de expiración
             Text(stringResource(R.string.reg_expiry),fontFamily=Poppins,fontSize=12.sp,lineHeight=18.sp,color=secondaryColor,textAlign=TextAlign.Center)
             RegistrationFeedback(state,compactVerification=true,now=clock)
             if(verifyWaiting) Text(stringResource(R.string.reg_wait),fontFamily=Poppins,fontSize=12.sp,color=secondaryColor)
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Botón Verificar correo
             Button(
@@ -200,7 +175,7 @@ fun VerifyEmailScreen(
                 enabled = !state.busy && !verifyWaiting && otpCode.length==6,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .heightIn(min = 54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PrimaryGreenAccent,
@@ -219,23 +194,34 @@ fun VerifyEmailScreen(
 
             Text(stringResource(R.string.reg_no_code),fontFamily=Poppins,fontSize=13.sp,color=secondaryColor)
             androidx.compose.material3.TextButton(
-                colors=ButtonDefaults.textButtonColors(contentColor=actionColor),
+                colors=ButtonDefaults.textButtonColors(contentColor=PrimaryGreen),
                 onClick={ onResend(null) },enabled=!state.busy && !waiting,
                 modifier=Modifier.testTag("resend_code")
             ) { Text(if(waiting) stringResource(R.string.reg_wait_seconds,(((state.waitUntil ?: 0)-clock+999)/1000).coerceAtLeast(0))
                 else stringResource(R.string.reg_resend),fontFamily=Poppins,fontWeight=FontWeight.SemiBold) }
 
-            androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=actionColor),onClick=onLogin) { Text(stringResource(R.string.reg_login)) }
-            // Enlace Cambiar correo
-            Text(
-                text = stringResource(R.string.reg_change),
-                fontFamily = Poppins,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                color = actionColor,
-                modifier = Modifier.clickable { onChangeEmailClick() },
-                textAlign = TextAlign.Center
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onLogin,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.25.dp, PrimaryGreen),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = PrimaryGreen),
+                ) {
+                    Text(stringResource(R.string.reg_login), fontFamily = Poppins,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                }
+                Button(
+                    onClick = onChangeEmailClick,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreenLight, contentColor = PrimaryGreen),
+                ) {
+                    Icon(painterResource(R.drawable.link_mail_official), null, Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.reg_change), fontFamily = Poppins, textAlign = TextAlign.Center)
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -243,10 +229,11 @@ fun VerifyEmailScreen(
         // 3. ILUSTRACIÓN DE LA MANO CON EL PLANETA
         Image(
             painter = painterResource(id = R.drawable.verify_hands_show),
-            contentDescription = "Mano sosteniendo el planeta Tierra",
+            contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .fillMaxWidth(0.75f)
+                .widthIn(max = 393.dp)
+                .fillMaxWidth(.75f)
                 .height(320.dp)
         )
     }
@@ -277,8 +264,8 @@ fun OtpInputField(
     val measurer=androidx.compose.ui.text.rememberTextMeasurer()
     val style=androidx.compose.ui.text.TextStyle(fontFamily=Poppins,fontWeight=FontWeight.Medium,fontSize=24.sp,
         fontFeatureSettings="tnum",color=NeutralDark)
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap=8.dp
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = 360.dp).fillMaxWidth()) {
+        val gap = (maxWidth / 48).coerceIn(4.dp, 8.dp)
         val cellWidth=maxWidth/6
         val cellHeight=maxOf(64.dp,with(density) { 24.sp.toDp() }+24.dp)
         val visualTransformation=androidx.compose.ui.text.input.VisualTransformation { text ->

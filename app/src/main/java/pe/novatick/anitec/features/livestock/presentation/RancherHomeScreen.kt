@@ -29,7 +29,7 @@ internal fun RancherHomeScreen(
 ) {
     Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
         Box(
-            Modifier.fillMaxWidth().height(180.dp).clip(RancherHeaderShape).background(PrimaryGreenAccent)
+            Modifier.fillMaxWidth().heightIn(min = 180.dp).clip(RancherHeaderShape).background(PrimaryGreenAccent)
                 .statusBarsPadding().padding(start = 20.dp, top = 32.dp, end = 20.dp, bottom = 16.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
