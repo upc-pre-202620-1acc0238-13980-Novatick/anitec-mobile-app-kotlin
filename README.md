@@ -1,21 +1,42 @@
 # ANITEC · NOVATICK
 
-ANITEC es una aplicación Android para gestionar fincas y animales y coordinar su atención veterinaria. Esta versión académica conecta con la API pública del proyecto. Las operaciones privadas requieren una cuenta verificada y autorización del servidor.
+ANITEC es una aplicación Android del equipo NOVATICK para gestionar fincas, animales y atención veterinaria. **Kotlin v1.0.2** se conecta al **backend académico v1.0.1**, desarrollado en Spring Boot y desplegado en Render. Los datos persisten en PostgreSQL alojado en Neon. Resend entrega los correos personalizados de verificación OTP e invitación de vinculación en español e inglés.
 
-La versión estable v1.0.2 permite capturas y grabaciones de pantalla con los controles de Android. Conserva la barra de estado verde, los formularios adaptables y la presentación unificada de los estados de visita para ambos roles.
+La versión permite capturas y grabaciones de pantalla con los controles de Android. Conserva la barra de estado verde, los formularios adaptables y la presentación unificada de los estados de visita. Las operaciones privadas requieren una cuenta verificada y autorización del servidor.
 
-## Inicio rápido
+## Probar la APK oficial
+
+1. Solicita a NOVATICK el archivo firmado **`ANITEC-v1.0.2.apk`** del paquete de entrega universitaria. El equipo mantiene el archivo en `Entregables/TF/`. La etiqueta [v1.0.2](https://github.com/upc-pre-202620-1acc0238-13980-Novatick/anitec-mobile-app-kotlin/tree/v1.0.2) identifica el código fuente publicado.
+2. En un teléfono con **Android 7.0 o superior**, abre el archivo descargado e instálalo. Si Android lo solicita, concede al gestor de archivos permiso para instalar esa APK. Una instalación oficial anterior puede actualizarse con el mismo certificado y conservar sus datos.
+3. Abre **ANITEC** y usa una cuenta del entorno académico. Para crear una cuenta durante una demostración, utiliza un correo bajo tu control y completa la verificación.
+
+La APK distribuida tiene identificador `pe.novatick.anitec.tf`, versión `1.0.2` y código `4`. Puedes comprobar su integridad en Windows con `Get-FileHash .\ANITEC-v1.0.2.apk -Algorithm SHA256`. La huella esperada es `C65F3E9CB55E0FE120295356E22E0099786276A5A28E431EB5B413675C19856F`.
+
+## Backend académico y contratos
+
+El host `anitec-staging.onrender.com` conserva su nombre histórico y sirve el backend académico actual. Kotlin y Flutter consumen la misma API REST versionada.
+
+| Recurso | Uso |
+| --- | --- |
+| [API v1](https://anitec-staging.onrender.com/api/v1/) | URL base para los clientes móviles. La raíz devuelve `401` sin autenticación. |
+| [Swagger](https://anitec-staging.onrender.com/api-docs/) | Exploración interactiva de operaciones, parámetros y respuestas. |
+| [OpenAPI JSON](https://anitec-staging.onrender.com/v3/api-docs) | Contrato para consultar DTO, permisos y códigos de estado al integrar Flutter. |
+| [Health](https://anitec-staging.onrender.com/actuator/health) | Comprobación pública de disponibilidad del servicio. |
+
+El valor `info.version` de OpenAPI conserva el identificador histórico `1.0.0-mvp-candidate`, que también figura en el código del backend etiquetado como `v1.0.1`.
+
+Tras **15 minutos sin tráfico entrante**, Render Free puede suspender el servicio. La siguiente solicitud lo reactiva y puede tardar alrededor de un minuto. Antes de una exposición, abre Health y espera el estado `UP`. Si una escritura pierde la respuesta, comprueba primero el resultado en la app. [Documentación de Render Free](https://render.com/docs/free#spinning-down-on-idle)
+
+## Compilar y ejecutar desde el repositorio
 
 ```sh
 git clone --branch main https://github.com/upc-pre-202620-1acc0238-13980-Novatick/anitec-mobile-app-kotlin.git
 cd anitec-mobile-app-kotlin
 ```
 
-1. Abre la carpeta raíz en Android Studio, en una versión compatible con AGP 9.4.1. Configura JDK 21 para Gradle e instala Android SDK Platform 37, Build Tools 36.0.0 y Platform Tools. Android Studio mantiene la ubicación del SDK en la configuración local.
+1. Abre la carpeta raíz en Android Studio con soporte para AGP 9.4.1. Configura JDK 21 para Gradle e instala Android SDK Platform 37 (`platforms;android-37.0`), Build Tools 36.0.0 y Platform Tools. Android Studio mantiene la ubicación del SDK en la configuración local.
 2. Selecciona el módulo `app` y la variante `alpha` en **Build Variants**. Gradle la marca como predeterminada para importaciones nuevas. Android Studio puede recordar una selección previa por equipo.
 3. Enciende el emulador o conecta un dispositivo Android con API 24 o superior. Pulsa **Run**. ANITEC abre su entrada pública o restaura una sesión válida. Para usar datos privados, inicia sesión o verifica el registro con un correo bajo tu control.
-
-[API v1](https://anitec-staging.onrender.com/api/v1/) · [Swagger](https://anitec-staging.onrender.com/api-docs/) · [OpenAPI](https://anitec-staging.onrender.com/v3/api-docs) · [Health](https://anitec-staging.onrender.com/actuator/health)
 
 ## Variantes y APK
 
@@ -33,7 +54,7 @@ adb install -r app/build/outputs/apk/alpha/app-alpha.apk
 adb shell am start -n pe.novatick.anitec.alpha.linking/pe.novatick.anitec.MainActivity
 ```
 
-En macOS o Linux usa `./gradlew`. Gradle genera el APK release sin firmar. El responsable de la distribución lo firma con la clave privada aprobada, verifica el resultado con `apksigner verify --print-certs` y calcula SHA-256. Usa **ANITEC.apk** para instalar la distribución firmada. Los APK, credenciales y claves quedan fuera de Git.
+En macOS o Linux usa `./gradlew`. Gradle genera `app/build/outputs/apk/release/app-release-unsigned.apk`. El responsable de distribución firma el APK con la clave aprobada y comprueba el resultado con `apksigner verify --print-certs` y SHA-256. Los binarios de entrega, credenciales y claves se gestionan fuera de Git.
 
 Para el laboratorio, solicita al responsable acceso al backend V20 y sus cuentas ficticias. Comprueba `http://127.0.0.1:18080/actuator/health` desde el host. `10.0.2.2` alcanza el host desde el emulador. El laboratorio y sus secretos se gestionan fuera de este repositorio. Las pruebas instrumentadas que escriben en el laboratorio se activan explícitamente, con datos autorizados.
 
@@ -47,9 +68,9 @@ Para el laboratorio, solicita al responsable acceso al backend V20 y sus cuentas
 
 La agenda traduce horas locales a instantes UTC. Los estados oficiales son `PROGRAMADA`, `COMPLETADA` y `CANCELADA`. Pendiente y Atrasada se derivan de la fecha de una cita programada. La reprogramación actualiza el mismo UUID mediante `PATCH /api/v1/visits/{visitId}/schedule`. Si se pierde la respuesta de una escritura, consulta la agenda o el historial antes de decidir si procede otro intento.
 
-Las cuentas de la antigua base de staging no se trasladaron a la base académica. Una sesión invalidada vuelve a la entrada pública. Para preparar evidencias académicas, utiliza campos vacíos o datos de prueba. Quedan fuera del alcance pagos, suscripciones, recuperación de contraseña y carga de imágenes clínicas. Las observaciones ganaderas admiten registro y consulta.
+Una sesión invalidada vuelve a la entrada pública. Para preparar evidencias académicas, utiliza campos vacíos o datos de prueba. Quedan fuera del alcance pagos, suscripciones, recuperación de contraseña y carga de imágenes clínicas. Las observaciones ganaderas admiten registro y consulta.
 
-## Arquitectura y tecnologías
+## Arquitectura DDD del cliente Kotlin
 
 ```text
 app/src/main/java/pe/novatick/anitec/
@@ -74,7 +95,7 @@ Para ubicar una funcionalidad, empieza por su contexto en `features/`. La agenda
 
 Las pantallas de acceso permiten desplazamiento vertical con teclado y respetan los márgenes del sistema. Las ilustraciones conservan sus proporciones. El OTP usa un único editor nativo con seis casillas visuales para escribir, borrar y pegar. Los formularios y menús de navegación admiten crecimiento con la escala tipográfica. Ambos roles comparten los indicadores de visita y conservan sus acciones por permisos.
 
-Kotlin 2.2.10, Jetpack Compose con Material3, Navigation Compose, Retrofit, OkHttp, Gson, coroutines y StateFlow. Gradle Wrapper 9.6.0, AGP 9.4.1, Android API 37 y minSdk 24. El backend es Spring Boot en Render, con PostgreSQL en Neon y correo OTP mediante Resend. Las versiones de compilación figuran en el catálogo Gradle y el wrapper.
+Kotlin 2.2.10, Jetpack Compose con Material3, Navigation Compose, Retrofit, OkHttp, Gson, coroutines y StateFlow. Gradle Wrapper 9.6.0, AGP 9.4.1, Android API 37 y minSdk 24. Las versiones de compilación figuran en el catálogo Gradle y el wrapper.
 
 ## Verificación y problemas frecuentes
 
@@ -83,7 +104,7 @@ Kotlin 2.2.10, Jetpack Compose con Material3, Navigation Compose, Retrofit, OkHt
 .\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-- **La primera consulta tarda.** Render y Neon pueden reanudarse tras inactividad. Espera y vuelve a consultar explícitamente. Ante una escritura incierta, comprueba el resultado antes de volver a guardar.
+- **La primera consulta tarda.** Comprueba el arranque en frío con Health y vuelve a intentar la consulta cuando el backend esté disponible.
 - **401 o 403.** Revalida la sesión si expiró. Una denegación por rol, vínculo o propiedad requiere revisar la autorización de la cuenta.
 - **El código OTP no llega.** Comprueba el correo, spam y la disponibilidad del reenvío. Evita agotar la cuota compartida.
 - **Se intenta conectar a 10.0.2.2.** Para Render, selecciona `alpha` o instala la distribución firmada. Para esa URL local, comprueba el laboratorio y usa el emulador.
