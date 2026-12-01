@@ -30,7 +30,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pe.novatick.anitec.R
-import pe.novatick.anitec.ui.components.GreenStatusBarBackground
 import pe.novatick.anitec.ui.theme.NeutralDark
 import pe.novatick.anitec.ui.theme.NeutralSlate
 import pe.novatick.anitec.ui.theme.Poppins
@@ -39,15 +38,12 @@ import pe.novatick.anitec.ui.theme.PrimaryGreenAccent
 
 @Composable
 internal fun AuthViewport(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.White)) {
-        Box(Modifier.fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().fillMaxHeight()
-                .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally, content = content)
-        }
-        GreenStatusBarBackground()
+    Box(Modifier.fillMaxSize().background(Color.White)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        .navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().fillMaxHeight()
+            .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally, content = content)
     }
 }
 

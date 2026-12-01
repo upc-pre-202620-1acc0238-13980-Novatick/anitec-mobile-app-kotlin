@@ -2,7 +2,7 @@
 
 ANITEC es una aplicación Android para gestionar fincas y animales y coordinar su atención veterinaria. Esta versión académica conecta con la API pública del proyecto. Las operaciones privadas requieren una cuenta verificada y autorización del servidor.
 
-La versión estable v1.0.1 incorpora encabezados verdes de borde a borde, formularios adaptables y la presentación unificada de los estados de visita para ambos roles.
+La versión estable v1.0.1 incorpora una barra de estado verde en todas las pantallas de la aplicación, formularios adaptables y la presentación unificada de los estados de visita para ambos roles. Los diálogos conservan su tratamiento visual habitual.
 
 ## Inicio rápido
 

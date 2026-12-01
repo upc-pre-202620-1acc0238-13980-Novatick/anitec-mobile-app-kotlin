@@ -2,6 +2,7 @@ package pe.novatick.anitec
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
@@ -10,6 +11,7 @@ import androidx.lifecycle.ViewModelProvider
 import pe.novatick.anitec.core.di.AuthContainer
 import pe.novatick.anitec.features.auth.presentation.*
 import pe.novatick.anitec.navigation.AniTecAppNavigation
+import pe.novatick.anitec.ui.components.WithGreenStatusBar
 import pe.novatick.anitec.ui.theme.AniTecTheme
 
 class MainActivity : ComponentActivity() {
@@ -27,12 +29,15 @@ class MainActivity : ComponentActivity() {
                     else AuthViewModel(container.repository)))
             }
         })
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(
+            android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         setContent { AniTecTheme {
             val vm=remember {provider[AuthViewModel::class.java]}
             val registration=remember {provider[RegistrationViewModel::class.java]}
             SideEffect {authModel=vm}
-            AniTecAppNavigation(vm,registration,container.livestock,container.linking)
+            WithGreenStatusBar {
+                AniTecAppNavigation(vm,registration,container.livestock,container.linking)
+            }
         } }
     }
 }

@@ -21,7 +21,6 @@ import pe.novatick.anitec.features.linking.domain.LinkingRepository
 import pe.novatick.anitec.features.linking.presentation.VeterinaryLinkingShell
 import pe.novatick.anitec.features.livestock.domain.LivestockRepository
 import pe.novatick.anitec.features.livestock.presentation.RancherMainContainer
-import pe.novatick.anitec.ui.components.GreenStatusBarBackground
 import pe.novatick.anitec.ui.theme.NeutralDark
 import pe.novatick.anitec.ui.theme.PrimaryGreenAccent
 
@@ -44,22 +43,19 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
     // Separate composition and back stack for authenticated identities. Logout disposes all private routes.
     key(profile?.id,profile?.role) {
         if(profile != null) {
-            Box(Modifier.fillMaxSize()) {
-                val lab = BuildConfig.API_ENVIRONMENT == "LAB"
-                Column(if (lab) Modifier.fillMaxSize().statusBarsPadding() else Modifier.fillMaxSize()) {
-                    if (lab) Text(stringResource(R.string.alpha_lab),
-                        modifier = Modifier.fillMaxWidth().background(PrimaryGreenAccent)
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                            .padding(horizontal = 12.dp),
-                        color = NeutralDark)
-                    Box(Modifier.weight(1f)) {
-                        when(profile!!.role) {
-                            Role.GANADERO -> livestock?.let { RancherMainContainer(onNavigateToLogin=onLogout,livestock=it,profile=requireNotNull(profile),linking=linking) }
-                            Role.VETERINARIO -> if(linking!=null) VeterinaryLinkingShell(linking,profile!!,onLogout)
-                        }
+            val lab = BuildConfig.API_ENVIRONMENT == "LAB"
+            Column(if (lab) Modifier.fillMaxSize().statusBarsPadding() else Modifier.fillMaxSize()) {
+                if (lab) Text(stringResource(R.string.alpha_lab),
+                    modifier = Modifier.fillMaxWidth().background(PrimaryGreenAccent)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 12.dp),
+                    color = NeutralDark)
+                Box(Modifier.weight(1f)) {
+                    when(profile!!.role) {
+                        Role.GANADERO -> livestock?.let { RancherMainContainer(onNavigateToLogin=onLogout,livestock=it,profile=requireNotNull(profile),linking=linking) }
+                        Role.VETERINARIO -> if(linking!=null) VeterinaryLinkingShell(linking,profile!!,onLogout)
                     }
                 }
-                GreenStatusBarBackground()
             }
         } else if(state.restoring) {
             Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
