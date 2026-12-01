@@ -46,8 +46,8 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"https://anitec-staging.onrender.com/api/v1/\"")
             buildConfigField("String", "API_ENVIRONMENT", "\"ACADEMIC\"")
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // Package-scoped R8 changes Kotlin's class visibility and crashes at startup on API 34.
+                enable = false
             }
         }
     }
