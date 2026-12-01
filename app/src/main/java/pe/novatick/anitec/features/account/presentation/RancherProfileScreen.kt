@@ -1,8 +1,7 @@
-package pe.novatick.anitec.ui.screens.home
+package pe.novatick.anitec.features.account.presentation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +42,8 @@ import pe.novatick.anitec.ui.theme.PrimaryGreenAccent
 
 @Composable
 fun RancherProfileScreen(
-    userName: String = "Juan García",
-    userEmail: String = "juan.garcia@email.com",
+    userName: String,
+    userEmail: String,
     userRole: String? = null,
     onLogoutClick: () -> Unit = {}
 ) {
@@ -323,16 +322,13 @@ private fun ProfileOptionCard(
     iconRes: Int,
     title: String,
     subtitle: String,
-    onClick: () -> Unit = {}
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = RoundedCornerShape(15.dp),
         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -377,14 +373,6 @@ private fun ProfileOptionCard(
             }
 
             Spacer(modifier = Modifier.width(8.dp))
-
-            // Flecha derecha
-            Icon(
-                painter = painterResource(id = R.drawable.ic_arrow_right),
-                contentDescription = stringResource(R.string.acct_more),
-                tint = NeutralDark,
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }

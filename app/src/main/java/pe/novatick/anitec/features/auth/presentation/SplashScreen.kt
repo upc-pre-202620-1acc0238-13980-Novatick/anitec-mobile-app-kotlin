@@ -1,4 +1,4 @@
-package pe.novatick.anitec
+package pe.novatick.anitec.features.auth.presentation
 
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode

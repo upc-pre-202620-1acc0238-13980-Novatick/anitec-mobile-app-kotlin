@@ -358,7 +358,7 @@ import pe.novatick.anitec.ui.theme.*
     CareItemsScreen(care, animal, id, s.animal.value) { nav.popBackStack() }
    }
    composable("farmer/{id}/animal/{animalId}/observations"){entry->LinkedObservationsScreen(vm,entry.arguments?.getString("id").orEmpty(),entry.arguments?.getString("animalId").orEmpty()){nav.popBackStack()}}
-   composable("profile"){pe.novatick.anitec.ui.screens.home.RancherProfileScreen(userName=profile.name+" "+profile.lastName,userEmail=profile.email,userRole=stringResource(R.string.lk_veterinarian_role),onLogoutClick=logout)}
+   composable("profile"){pe.novatick.anitec.features.account.presentation.RancherProfileScreen(userName=profile.name+" "+profile.lastName,userEmail=profile.email,userRole=stringResource(R.string.lk_veterinarian_role),onLogoutClick=logout)}
    composable("agenda"){VisitsAgendaScreen(visits,schedule,select)}
    composable("schedule"){VisitScheduleScreen(visits,{nav.popBackStack()},{nav.popBackStack();nav.navigate("agenda"){launchSingleTop=true}})}
    composable("visit/{id}/{at}") { entry ->

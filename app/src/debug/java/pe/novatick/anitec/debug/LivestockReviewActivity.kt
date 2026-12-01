@@ -15,7 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.*
-import pe.novatick.anitec.ui.screens.home.RancherMainContainer
+import pe.novatick.anitec.features.livestock.presentation.RancherMainContainer
 import pe.novatick.anitec.ui.theme.AniTecTheme
 
 /** Deliberately absent from release. No AuthGraph or production repository is constructed. */

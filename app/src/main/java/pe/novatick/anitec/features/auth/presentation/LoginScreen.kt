@@ -1,5 +1,6 @@
-package pe.novatick.anitec
+package pe.novatick.anitec.features.auth.presentation
 
+import pe.novatick.anitec.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

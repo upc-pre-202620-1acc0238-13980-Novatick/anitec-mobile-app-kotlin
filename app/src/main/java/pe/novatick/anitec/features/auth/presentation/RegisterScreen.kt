@@ -1,5 +1,6 @@
-package pe.novatick.anitec
+package pe.novatick.anitec.features.auth.presentation
 
+import pe.novatick.anitec.R
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image

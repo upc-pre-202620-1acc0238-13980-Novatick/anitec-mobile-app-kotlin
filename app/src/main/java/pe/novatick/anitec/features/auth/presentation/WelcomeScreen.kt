@@ -1,4 +1,4 @@
-package pe.novatick.anitec
+package pe.novatick.anitec.features.auth.presentation
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
