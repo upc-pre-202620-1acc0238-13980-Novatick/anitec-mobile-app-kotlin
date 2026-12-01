@@ -59,20 +59,10 @@ import pe.novatick.anitec.ui.theme.*
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){LsText(stringResource(R.string.lk_agenda_today),Modifier.weight(1f),bold=true);TextButton({onAgenda?.invoke()},enabled=onAgenda!=null){LsText(stringResource(R.string.lk_view_agenda),size=10,color=if(onAgenda==null)NeutralSlate else PrimaryGreen)}}
    if(s.today.loading)LsLoading(stringResource(R.string.lk_loading))
    s.today.error?.let {LinkError(it);LsAction(stringResource(R.string.lk_reload),{vm.readToday()})}
-   s.today.value?.let {items->if(items.isEmpty())VeterinaryAgendaPlaceholder(today=true,available=onAgenda!=null) else if(onVisit!=null)VisitRows(items,onVisit) else Surface(shape=RoundedCornerShape(16.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)){
-    Column {items.forEachIndexed {index,item->
-     if(index>0)HorizontalDivider(color=LivestockVisuals.Border)
-     Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-      val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-      LsText(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT,locale).format(java.util.Date(item.time)),size=10,bold=true,color=PrimaryGreen)
-      Column(Modifier.weight(1f)){
-       LsText(item.reason?.takeIf(String::isNotBlank) ?: stringResource(R.string.lk_visit),size=11,bold=true)
-       LsText(listOfNotNull(item.animal,item.farmer).joinToString(" · "),size=9,color=NeutralSlate)
-       LsText(stringResource(when(item.status){"COMPLETADA"->R.string.lk_visit_completed;"CANCELADA"->R.string.lk_visit_cancelled;else->R.string.lk_visit_scheduled}),size=9,color=LivestockVisuals.Secondary)
-      }
-     }
-    }}
-   }}
+   s.today.value?.let { items ->
+    if (items.isEmpty()) VeterinaryAgendaPlaceholder(today = true, available = onAgenda != null)
+    else VisitRows(items, onVisit)
+   }
   }
  }
 }

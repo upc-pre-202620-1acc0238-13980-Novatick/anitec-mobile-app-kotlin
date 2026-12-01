@@ -11,7 +11,8 @@ data class VisitFormState(val owner:String?=null,val animal:String?=null,val fix
  val reason:String="",val date:String="",val time:String="",val attempted:Boolean=false,val busy:Boolean=false,
  val uncertain:Boolean=false,val error:AuthFailure?=null,val confirmed:String?=null,val checked:Boolean=false)
 data class VisitsState(val day:VisitDay=VisitDay.current(),val agenda:LinkRead<List<HomeVisit>> = LinkRead(),
- val detail:HomeVisit?=null,val detailLoading:Boolean=false,val detailError:AuthFailure?=null,val form:VisitFormState=VisitFormState(),val revision:Long=0)
+ val detail:HomeVisit?=null,val detailLoading:Boolean=false,val detailError:AuthFailure?=null,
+ val detailVerified: Boolean = false, val form:VisitFormState=VisitFormState(),val revision:Long=0)
 /** Authenticated composition owns this state; cancellation never preserves a previous user's visit data. */
 class VisitsViewModel(private val repo:LinkingRepository,private val role:Role,dispatcher:CoroutineDispatcher=Dispatchers.Main.immediate,
  private val now:()->Long=System::currentTimeMillis,private val zone:()->TimeZone=TimeZone::getDefault) {
@@ -25,11 +26,28 @@ class VisitsViewModel(private val repo:LinkingRepository,private val role:Role,d
  fun load(day:VisitDay=state.value.day){if(!allowed())return;val ticket=++agendaTicket;mutable.update{it.copy(day=day,agenda=LinkRead(loading=true))};scope.launch{
   val result=read{repo.todayVisits(day)};ensureActive();if(ticket==agendaTicket)mutable.update{it.copy(agenda=result)}
  }}
- fun select(visit:HomeVisit){if(!allowed())return;detailTicket++;mutable.update{it.copy(detail=visit,detailError=null,detailLoading=false)}}
- fun loadDetail(id:String,day:VisitDay){if(!allowed())return;val ticket=++detailTicket
-  mutable.update{it.copy(detail=null,detailLoading=true,detailError=null)};scope.launch{val result=read{repo.todayVisits(day)};ensureActive();if(ticket==detailTicket)mutable.update{
-   it.copy(detail=result.value?.firstOrNull{v->v.id==id},detailLoading=false,detailError=result.error ?: if(result.value?.none{v->v.id==id}==true)AuthFailure(AuthProblem.SERVER,404) else null)
-  }}
+ fun select(visit: HomeVisit) {
+  if (!allowed()) return
+  detailTicket++
+  mutable.update { it.copy(detail = visit, detailError = null, detailLoading = false, detailVerified = false) }
+ }
+ fun loadDetail(id: String, day: VisitDay) {
+  if (!allowed()) return
+  val ticket = ++detailTicket
+  mutable.update { it.copy(detail = null, detailLoading = true, detailError = null, detailVerified = false) }
+  scope.launch {
+   val result = read { repo.todayVisits(day) }
+   ensureActive()
+   if (ticket != detailTicket) return@launch
+   val item = result.value?.firstOrNull { it.id == id }
+   mutable.update {
+    it.copy(
+     detail = item, detailLoading = false,
+     detailError = result.error ?: if (result.value != null && item == null) AuthFailure(AuthProblem.SERVER, 404) else null,
+     detailVerified = item != null,
+    )
+   }
+  }
  }
  fun careRecorded(visit: HomeVisit) {
   if (!allowed()) return
