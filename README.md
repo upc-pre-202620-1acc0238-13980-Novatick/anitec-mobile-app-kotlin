@@ -2,7 +2,7 @@
 
 ANITEC es una aplicación Android para gestionar fincas y animales y coordinar su atención veterinaria. Esta versión académica conecta con la API pública del proyecto. Las operaciones privadas requieren una cuenta verificada y autorización del servidor.
 
-La versión estable v1.0.1 incorpora una barra de estado verde en todas las pantallas de la aplicación, formularios adaptables y la presentación unificada de los estados de visita para ambos roles. Los diálogos conservan su tratamiento visual habitual.
+La versión estable v1.0.2 permite capturas y grabaciones de pantalla con los controles de Android. Conserva la barra de estado verde, los formularios adaptables y la presentación unificada de los estados de visita para ambos roles.
 
 ## Inicio rápido
 
@@ -47,7 +47,7 @@ Para el laboratorio, solicita al responsable acceso al backend V20 y sus cuentas
 
 La agenda traduce horas locales a instantes UTC. Los estados oficiales son `PROGRAMADA`, `COMPLETADA` y `CANCELADA`. Pendiente y Atrasada se derivan de la fecha de una cita programada. La reprogramación actualiza el mismo UUID mediante `PATCH /api/v1/visits/{visitId}/schedule`. Si se pierde la respuesta de una escritura, consulta la agenda o el historial antes de decidir si procede otro intento.
 
-Las cuentas de la antigua base de staging no se trasladaron a la base académica. Una sesión invalidada vuelve a la entrada pública. La aplicación permite capturas de pantallas funcionales y protege la entrada de credenciales y OTP. Quedan fuera del alcance pagos, suscripciones, recuperación de contraseña y carga de imágenes clínicas. Las observaciones ganaderas admiten registro y consulta.
+Las cuentas de la antigua base de staging no se trasladaron a la base académica. Una sesión invalidada vuelve a la entrada pública. Para preparar evidencias académicas, utiliza campos vacíos o datos de prueba. Quedan fuera del alcance pagos, suscripciones, recuperación de contraseña y carga de imágenes clínicas. Las observaciones ganaderas admiten registro y consulta.
 
 ## Arquitectura y tecnologías
 
