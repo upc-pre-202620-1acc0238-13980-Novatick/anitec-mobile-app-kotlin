@@ -1,8 +1,10 @@
 package pe.novatick.anitec
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,17 +16,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.compose.*
 import pe.novatick.anitec.core.di.AuthContainer
+import pe.novatick.anitec.features.auth.domain.AuthProblem
 import pe.novatick.anitec.features.auth.domain.Role
 import pe.novatick.anitec.features.auth.presentation.*
 import pe.novatick.anitec.ui.screens.home.RancherMainContainer
-import pe.novatick.anitec.ui.screens.veterinarian.VeterinarianMainContainer
 import pe.novatick.anitec.ui.theme.AniTecTheme
 
 class MainActivity : ComponentActivity() {
     private lateinit var authModel: AuthViewModel
     override fun onStart() {
         super.onStart()
-        if (::authModel.isInitialized && pe.novatick.anitec.core.environment.VariantAccess.isReady()) authModel.restore()
+        if (::authModel.isInitialized) authModel.restore()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,13 +39,10 @@ class MainActivity : ComponentActivity() {
         })
         enableEdgeToEdge()
         setContent { AniTecTheme {
-            pe.novatick.anitec.core.environment.VariantAccess.Gate(refresh={container.repository.refresh()}) {
-                val vm=remember {provider[AuthViewModel::class.java]}
-                val registration=remember {provider[RegistrationViewModel::class.java]}
-                SideEffect {authModel=vm}
-                LaunchedEffect(Unit) {vm.restore()}
-                AniTecAppNavigation(vm,registration,container.livestock,container.linking)
-            }
+            val vm=remember {provider[AuthViewModel::class.java]}
+            val registration=remember {provider[RegistrationViewModel::class.java]}
+            SideEffect {authModel=vm}
+            AniTecAppNavigation(vm,registration,container.livestock,container.linking)
         } }
     }
 }
@@ -52,8 +51,12 @@ class MainActivity : ComponentActivity() {
 fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=null,livestock: pe.novatick.anitec.features.livestock.domain.LivestockRepository?=null,linking: pe.novatick.anitec.features.linking.domain.LinkingRepository?=null) {
     val profile by vm.profile.collectAsState()
     val state by vm.uiState.collectAsState()
-    LaunchedEffect(profile?.id) { if(profile!=null) registration?.abandon() }
     var firstPublicEntry by rememberSaveable { mutableStateOf(true) }
+    SideEffect {
+        if (profile != null || state.problem == AuthProblem.RELOGIN)
+            firstPublicEntry = false
+    }
+    LaunchedEffect(profile?.id) { if(profile!=null) registration?.abandon() }
     val onLogout: () -> Unit = {
         // Restored identities may never have visited the public splash in this process.
         // Select login before clearing identity, so the newly composed public graph is correct.
@@ -64,7 +67,7 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
     key(profile?.id,profile?.role) {
         if(profile != null) {
             Column(Modifier.fillMaxSize()) {
-                if(BuildConfig.DEBUG && BuildConfig.API_ENVIRONMENT=="LAB") Text(stringResource(if(BuildConfig.API_ENVIRONMENT=="LAB") R.string.alpha_lab else R.string.alpha_staging),modifier=Modifier.statusBarsPadding())
+                if(BuildConfig.API_ENVIRONMENT=="LAB") Text(stringResource(R.string.alpha_lab),modifier=Modifier.statusBarsPadding())
                 Box(Modifier.weight(1f)) {
                     when(profile!!.role) {
                         Role.GANADERO -> RancherMainContainer(onNavigateToLogin=onLogout,livestock=livestock,profile=profile,linking=linking)
@@ -79,6 +82,7 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
             val regState=registration?.uiState?.collectAsState()?.value
             val language=if(androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="en") "en" else "es"
             val backEntry by nav.currentBackStackEntryAsState()
+            if (backEntry?.destination?.route in listOf("login", "register", "verify_email")) ProtectCredentialWindow()
             LaunchedEffect(backEntry?.destination?.route) {
                 val route=backEntry?.destination?.route
                 if(route!=null && route!="login") vm.clearVerificationContext()
@@ -91,7 +95,7 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
                     else -> Unit
                 }
             }
-            val publicStart=remember { if(firstPublicEntry) "splash" else "login" }
+            val publicStart=remember { if(firstPublicEntry && state.problem != AuthProblem.RELOGIN) "splash" else "login" }
             NavHost(navController=nav,startDestination=publicStart) {
                 composable("splash") {
                     SplashScreen(onTimeout={ firstPublicEntry=false; nav.navigate("welcome") { popUpTo("splash") { inclusive=true } } })
@@ -125,5 +129,16 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProtectCredentialWindow() {
+    val window = LocalActivity.current?.window
+    DisposableEffect(window) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val original = window?.attributes?.flags?.and(flag) == flag
+        window?.addFlags(flag)
+        onDispose { if (!original) window?.clearFlags(flag) }
     }
 }

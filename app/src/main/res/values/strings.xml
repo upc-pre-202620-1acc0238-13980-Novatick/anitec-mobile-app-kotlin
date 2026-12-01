@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AniTec</string>
+    <string name="app_name">ANITEC</string>
     <string name="auth_title">Iniciar\nSesión</string>
     <string name="auth_illustration">Mano sosteniendo celular</string>
     <string name="auth_email">Email</string>

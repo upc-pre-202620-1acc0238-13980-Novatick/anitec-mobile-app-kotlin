@@ -33,7 +33,6 @@ fun RegistrationFeedback(state: RegistrationUiState,compactVerification: Boolean
             "VERIFICATION_NOT_PENDING" -> R.string.reg_not_pending
             "EMAIL_UNAVAILABLE" -> R.string.reg_unavailable
             "VALIDATION_ERROR" -> R.string.reg_fields_error
-            "STAGING_ACCESS_DENIED" -> R.string.reg_environment
             "NETWORK_UNCERTAIN" -> R.string.reg_uncertain
             null -> null
             else -> R.string.reg_error

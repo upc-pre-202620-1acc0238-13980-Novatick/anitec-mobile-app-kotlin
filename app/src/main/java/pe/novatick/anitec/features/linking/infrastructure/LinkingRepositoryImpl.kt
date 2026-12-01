@@ -1,6 +1,5 @@
 package pe.novatick.anitec.features.linking.infrastructure
 import kotlinx.coroutines.CancellationException
-import pe.novatick.anitec.BuildConfig
 import pe.novatick.anitec.core.network.AuthorizedRequests
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.*
@@ -13,7 +12,7 @@ import java.text.ParsePosition
 import java.util.Locale
 
 class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: AuthorizedRequests,private val livestock: LivestockApi?=null,
- override val clinicalWritesEnabled: Boolean = BuildConfig.API_ENVIRONMENT == "LAB",
+ override val clinicalWritesEnabled: Boolean = true,
  private val profile: ()->Profile?) : LinkingRepository {
  private fun invalid(): Nothing=throw AuthFailure(AuthProblem.INVALID_RESPONSE)
  private fun id(s: String?): String=s?.takeIf {runCatching {UUID.fromString(it).toString()==it.lowercase()}.getOrDefault(false)} ?: invalid()
