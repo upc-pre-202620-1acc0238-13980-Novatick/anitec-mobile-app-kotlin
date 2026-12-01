@@ -25,7 +25,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.font.FontWeight
@@ -99,9 +98,9 @@ fun WelcomeScreen(
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .widthIn(max = 300.dp)
+                        .widthIn(max = 345.dp)
                         .fillMaxWidth(.92f)
-                        .aspectRatio(1.22f)
+                        .height(320.dp)
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))

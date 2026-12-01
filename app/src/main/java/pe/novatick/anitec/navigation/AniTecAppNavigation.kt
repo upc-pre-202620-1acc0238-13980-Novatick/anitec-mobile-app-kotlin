@@ -2,6 +2,7 @@ package pe.novatick.anitec.navigation
 
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -9,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import pe.novatick.anitec.BuildConfig
 import pe.novatick.anitec.R
@@ -19,6 +21,9 @@ import pe.novatick.anitec.features.linking.domain.LinkingRepository
 import pe.novatick.anitec.features.linking.presentation.VeterinaryLinkingShell
 import pe.novatick.anitec.features.livestock.domain.LivestockRepository
 import pe.novatick.anitec.features.livestock.presentation.RancherMainContainer
+import pe.novatick.anitec.ui.components.GreenStatusBarBackground
+import pe.novatick.anitec.ui.theme.NeutralDark
+import pe.novatick.anitec.ui.theme.PrimaryGreenAccent
 
 @Composable
 fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=null,livestock: LivestockRepository?=null,linking: LinkingRepository?=null) {
@@ -39,14 +44,22 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
     // Separate composition and back stack for authenticated identities. Logout disposes all private routes.
     key(profile?.id,profile?.role) {
         if(profile != null) {
-            Column(Modifier.fillMaxSize()) {
-                if(BuildConfig.API_ENVIRONMENT=="LAB") Text(stringResource(R.string.alpha_lab),modifier=Modifier.statusBarsPadding())
-                Box(Modifier.weight(1f)) {
-                    when(profile!!.role) {
-                        Role.GANADERO -> livestock?.let { RancherMainContainer(onNavigateToLogin=onLogout,livestock=it,profile=requireNotNull(profile),linking=linking) }
-                        Role.VETERINARIO -> if(linking!=null) VeterinaryLinkingShell(linking,profile!!,onLogout)
+            Box(Modifier.fillMaxSize()) {
+                val lab = BuildConfig.API_ENVIRONMENT == "LAB"
+                Column(if (lab) Modifier.fillMaxSize().statusBarsPadding() else Modifier.fillMaxSize()) {
+                    if (lab) Text(stringResource(R.string.alpha_lab),
+                        modifier = Modifier.fillMaxWidth().background(PrimaryGreenAccent)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 12.dp),
+                        color = NeutralDark)
+                    Box(Modifier.weight(1f)) {
+                        when(profile!!.role) {
+                            Role.GANADERO -> livestock?.let { RancherMainContainer(onNavigateToLogin=onLogout,livestock=it,profile=requireNotNull(profile),linking=linking) }
+                            Role.VETERINARIO -> if(linking!=null) VeterinaryLinkingShell(linking,profile!!,onLogout)
+                        }
                     }
                 }
+                GreenStatusBarBackground()
             }
         } else if(state.restoring) {
             Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }

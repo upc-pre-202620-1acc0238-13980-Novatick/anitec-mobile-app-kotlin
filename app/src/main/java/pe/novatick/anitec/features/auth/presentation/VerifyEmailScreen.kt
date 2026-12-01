@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -209,7 +208,7 @@ fun VerifyEmailScreen(
                     border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryGreen),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = actionColor),
                 ) {
-                    Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(17.dp))
+                    Icon(painterResource(R.drawable.ic_sign_in), null, Modifier.size(17.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.reg_login), fontFamily = Poppins, textAlign = TextAlign.Center)
                 }
@@ -234,9 +233,9 @@ fun VerifyEmailScreen(
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .widthIn(max = 190.dp)
-                .fillMaxWidth(.58f)
-                .aspectRatio(1.32f)
+                .widthIn(max = 393.dp)
+                .fillMaxWidth(.75f)
+                .height(320.dp)
         )
     }
 }

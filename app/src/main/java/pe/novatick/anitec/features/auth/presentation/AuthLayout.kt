@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pe.novatick.anitec.R
+import pe.novatick.anitec.ui.components.GreenStatusBarBackground
 import pe.novatick.anitec.ui.theme.NeutralDark
 import pe.novatick.anitec.ui.theme.NeutralSlate
 import pe.novatick.anitec.ui.theme.Poppins
@@ -38,13 +39,15 @@ import pe.novatick.anitec.ui.theme.PrimaryGreenAccent
 
 @Composable
 internal fun AuthViewport(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.White)
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-        .navigationBarsPadding().imePadding(),
-        contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().fillMaxHeight()
-            .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally, content = content)
+    Box(Modifier.fillMaxSize().background(Color.White)) {
+        Box(Modifier.fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().fillMaxHeight()
+                .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally, content = content)
+        }
+        GreenStatusBarBackground()
     }
 }
 
@@ -52,17 +55,27 @@ internal fun AuthViewport(content: @Composable ColumnScope.() -> Unit) {
 internal fun AuthIllustratedHeader(
     title: String, illustration: Int, description: String, curve: Shape, login: Boolean = false,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(curve).background(PrimaryGreenAccent)) {
-        val minimum = if (login) (maxWidth * .79f).coerceIn(204.dp, 340.dp)
-            else (maxWidth * .61f).coerceIn(174.dp, 264.dp)
-        Box(Modifier.fillMaxWidth().heightIn(min = minimum).statusBarsPadding()) {
-            Image(painterResource(illustration), description,
-                Modifier.align(Alignment.CenterEnd).fillMaxWidth(if (login) .55f else .44f)
-                    .heightIn(max = minimum), contentScale = ContentScale.Fit, alignment = Alignment.CenterEnd)
-            Text(title, Modifier.align(Alignment.CenterStart).fillMaxWidth(if (login) .61f else .68f)
-                .padding(start = 24.dp, top = 28.dp, bottom = 40.dp),
-                fontFamily = Poppins, fontWeight = FontWeight.ExtraBold, fontSize = 34.sp,
-                lineHeight = 40.sp, color = Color.White)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = (maxWidth / 393.dp).coerceIn(.75f, 1.1f)
+        val headerHeight = (if (login) 480.dp else 250.dp) * scale
+        val illustrationHeight = (if (login) 520.dp else 260.dp) * scale
+        val titleBottom = (if (login) 180.dp else 62.dp) * scale
+        Box(Modifier.fillMaxWidth().heightIn(min = headerHeight)) {
+            Spacer(Modifier.matchParentSize().clip(curve).background(PrimaryGreenAccent))
+            Box(Modifier.matchParentSize()) {
+                Image(painterResource(illustration), description,
+                    Modifier.align(Alignment.TopEnd)
+                        .offset(x = (if (login) 15.dp else 10.dp) * scale)
+                        .wrapContentHeight(Alignment.Top, unbounded = true)
+                        .height(illustrationHeight)
+                        .statusBarsPadding(),
+                    contentScale = ContentScale.FillHeight, alignment = Alignment.TopEnd)
+            }
+            Text(title, Modifier.align(Alignment.BottomStart).fillMaxWidth(if (login) .71f else .68f)
+                .statusBarsPadding().padding(start = 24.dp, top = 24.dp, bottom = titleBottom),
+                fontFamily = Poppins, fontWeight = FontWeight.ExtraBold,
+                fontSize = if (login) 38.sp else 36.sp,
+                lineHeight = if (login) 44.sp else 42.sp, color = Color.White)
         }
     }
 }
