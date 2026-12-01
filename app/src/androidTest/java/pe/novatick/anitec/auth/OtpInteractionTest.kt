@@ -3,6 +3,9 @@ package pe.novatick.anitec.auth
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -117,6 +120,13 @@ class OtpInteractionTest {
     }
     private fun screen(vm: RegistrationViewModel,manual: Boolean=false,finished: AtomicBoolean=AtomicBoolean(false)) {
         compose.setContent {
+            if (manual) {
+                val activity = LocalActivity.current as? ComponentActivity
+                DisposableEffect(activity) {
+                    activity?.enableEdgeToEdge()
+                    onDispose { }
+                }
+            }
             val state by vm.uiState.collectAsState()
             AniTecTheme { Box(Modifier.fillMaxSize()) {
                 VerifyEmailScreen(state,onVerify=vm::verify,onChangeEmailClick={vm.abandon(true)},onResend={vm.resend(it,"es")},onLogin={vm.abandon()},

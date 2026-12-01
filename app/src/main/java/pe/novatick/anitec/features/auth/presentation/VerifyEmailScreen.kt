@@ -59,6 +59,7 @@ import pe.novatick.anitec.ui.theme.NeutralDark
 import pe.novatick.anitec.ui.theme.Poppins
 import pe.novatick.anitec.ui.theme.PrimaryGreen
 import pe.novatick.anitec.ui.theme.PrimaryGreenAccent
+import pe.novatick.anitec.ui.theme.PrimaryGreenLight
 
 @Composable
 fun VerifyEmailScreen(
@@ -78,7 +79,6 @@ fun VerifyEmailScreen(
         clock=System.currentTimeMillis()
     }
     val secondaryColor=NeutralDark.copy(alpha=0.72f)
-    val actionColor=androidx.compose.ui.graphics.lerp(PrimaryGreen,NeutralDark,0.3f)
     val waiting=(state.waitUntil ?: 0)>clock
     val verifyWaiting=(state.verifyWaitUntil ?: 0)>clock
 
@@ -93,9 +93,9 @@ fun VerifyEmailScreen(
                 if(state.issue==pe.novatick.anitec.features.auth.domain.RegistrationIssue.CONTEXT)
                     AuthMessage(stringResource(R.string.reg_context_error),isError=true)
             } },
-            confirmButton={ androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=actionColor),onClick={ onResend(passwordDraft()) },enabled=passwordDraft().isNotEmpty() && !state.busy) {
+            confirmButton={ androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=PrimaryGreen),onClick={ onResend(passwordDraft()) },enabled=passwordDraft().isNotEmpty() && !state.busy) {
                 Text(stringResource(R.string.reg_resend),fontFamily=Poppins) } },
-            dismissButton={ androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=actionColor),onClick=onDismissPassword) { Text(stringResource(R.string.reg_cancel),fontFamily=Poppins) } }
+            dismissButton={ androidx.compose.material3.TextButton(colors=ButtonDefaults.textButtonColors(contentColor=PrimaryGreen),onClick=onDismissPassword) { Text(stringResource(R.string.reg_cancel),fontFamily=Poppins) } }
         )
     }
 
@@ -146,7 +146,7 @@ fun VerifyEmailScreen(
                 fontFamily = Poppins,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
-                color = actionColor,
+                color = PrimaryGreen,
                 textAlign = TextAlign.Center
             )
 
@@ -194,7 +194,7 @@ fun VerifyEmailScreen(
 
             Text(stringResource(R.string.reg_no_code),fontFamily=Poppins,fontSize=13.sp,color=secondaryColor)
             androidx.compose.material3.TextButton(
-                colors=ButtonDefaults.textButtonColors(contentColor=actionColor),
+                colors=ButtonDefaults.textButtonColors(contentColor=PrimaryGreen),
                 onClick={ onResend(null) },enabled=!state.busy && !waiting,
                 modifier=Modifier.testTag("resend_code")
             ) { Text(if(waiting) stringResource(R.string.reg_wait_seconds,(((state.waitUntil ?: 0)-clock+999)/1000).coerceAtLeast(0))
@@ -205,18 +205,17 @@ fun VerifyEmailScreen(
                     onClick = onLogin,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryGreen),
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = actionColor),
+                    border = androidx.compose.foundation.BorderStroke(1.25.dp, PrimaryGreen),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = PrimaryGreen),
                 ) {
-                    Icon(painterResource(R.drawable.ic_sign_in), null, Modifier.size(17.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.reg_login), fontFamily = Poppins, textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.reg_login), fontFamily = Poppins,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 }
                 Button(
                     onClick = onChangeEmailClick,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE7F7EF), contentColor = actionColor),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryGreenLight, contentColor = PrimaryGreen),
                 ) {
                     Icon(painterResource(R.drawable.link_mail_official), null, Modifier.size(17.dp))
                     Spacer(Modifier.width(8.dp))

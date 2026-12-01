@@ -2,6 +2,8 @@
 
 ANITEC es una aplicación Android para gestionar fincas y animales y coordinar su atención veterinaria. Esta versión académica conecta con la API pública del proyecto. Las operaciones privadas requieren una cuenta verificada y autorización del servidor.
 
+La versión estable v1.0.1 incorpora encabezados verdes de borde a borde, formularios adaptables y la presentación unificada de los estados de visita para ambos roles.
+
 ## Inicio rápido
 
 ```sh
@@ -21,7 +23,7 @@ cd anitec-mobile-app-kotlin
 | --- | --- | --- |
 | `alpha` | ANITEC · `pe.novatick.anitec.alpha.linking` | API pública HTTPS y Run predeterminado. Firma local de desarrollo. El identificador histórico conserva las instalaciones Alpha. |
 | `release` | ANITEC · `pe.novatick.anitec.tf` | Distribución pública. Requiere firma de distribución. El identificador permite coexistir con ANITEC Dev sin borrar sus datos. |
-| `labAlpha` | ANITEC Lab · `pe.novatick.anitec.alpha.lab` | API local V20 · `http://10.0.2.2:18080/api/v1/`. Utiliza los datos controlados del laboratorio real. |
+| `labAlpha` | ANITEC Lab · `pe.novatick.anitec.alpha.lab` | API local V20 · `http://10.0.2.2:18080/api/v1/`. Utiliza los datos controlados del laboratorio real y muestra su entorno en la pantalla. |
 | `debug` | ANITEC Dev · `pe.novatick.anitec` | Misma API local y pantallas de QA con repositorios controlados, exclusivas de desarrollo. |
 
 ```powershell
@@ -67,6 +69,10 @@ app/src/androidTest/      Pruebas Compose e integración optativa
 ```
 
 `domain` define modelos, reglas y puertos. `infrastructure` contiene DTO, Retrofit y repositorios concretos. `application` agrupa casos de uso donde aporta separación. `presentation` incluye pantallas, estados y ViewModels. La navegación mantiene un árbol privado por identidad y elimina las pantallas de la sesión anterior al salir. El servidor aplica los permisos de GANADERO y VETERINARIO.
+
+Para ubicar una funcionalidad, empieza por su contexto en `features/`. La agenda, el historial y las atenciones viven en `features/linking`. La ficha ganadera se compone desde `features/livestock` y reutiliza la presentación clínica en modo lectura. Los puntos de entrada Compose y los recursos ES/EN permiten contrastar navegación, textos y estados entre roles. Las actividades de revisión con fixtures se empaquetan únicamente en `debug`. Los controles de revisión OTP forman parte del APK instrumentado de `androidTest`.
+
+Las pantallas de acceso permiten desplazamiento vertical con teclado y respetan los márgenes del sistema. Las ilustraciones conservan sus proporciones. El OTP usa un único editor nativo con seis casillas visuales para escribir, borrar y pegar. Los formularios y menús de navegación admiten crecimiento con la escala tipográfica. Ambos roles comparten los indicadores de visita y conservan sus acciones por permisos.
 
 Kotlin 2.2.10, Jetpack Compose con Material3, Navigation Compose, Retrofit, OkHttp, Gson, coroutines y StateFlow. Gradle Wrapper 9.6.0, AGP 9.4.1, Android API 37 y minSdk 24. El backend es Spring Boot en Render, con PostgreSQL en Neon y correo OTP mediante Resend. Las versiones de compilación figuran en el catálogo Gradle y el wrapper.
 
