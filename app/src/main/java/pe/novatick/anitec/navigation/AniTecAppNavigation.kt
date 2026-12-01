@@ -1,7 +1,5 @@
 package pe.novatick.anitec.navigation
 
-import android.view.WindowManager
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,7 +62,6 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
             val regState=registration?.uiState?.collectAsState()?.value
             val language=if(androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="en") "en" else "es"
             val backEntry by nav.currentBackStackEntryAsState()
-            if (backEntry?.destination?.route in listOf("login", "register", "verify_email")) ProtectCredentialWindow()
             LaunchedEffect(backEntry?.destination?.route) {
                 val route=backEntry?.destination?.route
                 if(route!=null && route!="login") vm.clearVerificationContext()
@@ -111,16 +108,5 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ProtectCredentialWindow() {
-    val window = LocalActivity.current?.window
-    DisposableEffect(window) {
-        val flag = WindowManager.LayoutParams.FLAG_SECURE
-        val original = window?.attributes?.flags?.and(flag) == flag
-        window?.addFlags(flag)
-        onDispose { if (!original) window?.clearFlags(flag) }
     }
 }
