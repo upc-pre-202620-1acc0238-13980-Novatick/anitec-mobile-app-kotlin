@@ -50,7 +50,7 @@ fun RegistrationFeedback(state: RegistrationUiState,compactVerification: Boolean
         }) }
         AuthMessage(labels.joinToString(", "),isError=true)
     }
-    if(error==null && (!timedCode || (deadline>0 && deadline<=now))) state.notice?.let { AuthMessage(stringResource(when(it) {
+    if(error==null && (!timedCode || (deadline>0 && deadline<=now))) state.notice?.takeUnless { compactVerification }?.let { AuthMessage(stringResource(when(it) {
         RegistrationNotice.PENDING -> R.string.reg_pending
         RegistrationNotice.GENERIC_RESEND -> R.string.reg_generic_resend
         RegistrationNotice.AUTHORIZED_RESEND -> R.string.reg_authorized_resend

@@ -38,7 +38,12 @@
     <string name="reg_verify">Verificar correo</string>
     <string name="reg_no_code">¿No recibiste el código?\u0020</string>
     <string name="reg_resend">Reenviar código</string>
-    <string name="reg_change">Usar otro correo (nuevo registro)</string>
+    <string name="reg_change">Usar otro correo</string>
+    <string name="reg_illustration">Mano sosteniendo una llave</string>
+    <string name="welcome_heading">Gestiona el bienestar de tus animales</string>
+    <string name="welcome_description">Organiza tu ganado, vinculaciones y atenciones veterinarias desde un solo lugar.</string>
+    <string name="welcome_sign_in">Iniciar Sesión</string>
+    <string name="welcome_register">Regístrate</string>
     <string name="reg_verified">Correo verificado. Inicia sesión para continuar.</string>
     <string name="reg_continue">Continuar verificación</string>
     <string name="reg_title">¡Únete a\nANITEC!</string>

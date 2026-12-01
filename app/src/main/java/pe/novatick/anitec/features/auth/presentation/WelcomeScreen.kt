@@ -6,15 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -24,9 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,144 +44,141 @@ fun WelcomeScreen(
     onNavigateToLogin: () -> Unit,
     onNavigateToRegister: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        // 1. Encabezado Curvo Verde (Edge-to-Edge)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(220.dp)
-                .clip(CurvedHeaderShape)
-                .background(PrimaryGreenAccent),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Text(
-                text = "ANITEC",
-                color = Color.White,
-                fontFamily = Poppins,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 52.sp,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(top = 24.dp)
-            )
-        }
-
-        // 2. Contenido Central (Títulos e Imagen)
+    AuthViewport {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Título en verde oscuro para mayor legibilidad
-            Text(
-                text = "Gestiona el bienestar de\ntus animales",
-                color = PrimaryGreen, // #10A363
-                fontFamily = Poppins,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 28.sp,
-                lineHeight = 28.sp,
-                letterSpacing = 0.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Imagen ampliada de carpetas
-            Image(
-                painter = painterResource(id = R.drawable.welcome_all_animal_folders),
-                contentDescription = "Carpetas de gestión de animales",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .height(320.dp)
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Subtítulo
-            Text(
-                text = "Organiza tu ganado, vinculaciones y\natenciones veterinarias desde un\nsolo lugar.",
-                color = NeutralDark,
-                fontFamily = Poppins,
-                fontWeight = FontWeight.Normal,
-                fontSize = 18.sp,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        // 3. Botones y barra decorativa inferior
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Button(
-                onClick = onNavigateToLogin,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryGreenAccent,
-                    contentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = "Iniciar Sesión",
-                    fontFamily = Poppins,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp
-                )
-            }
-
-            OutlinedButton(
-                onClick = onNavigateToRegister,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = PrimaryGreenAccent
-                ),
-                border = ButtonDefaults.outlinedButtonBorder.copy(
-                    brush = SolidColor(PrimaryGreenAccent),
-                    width = 1.5.dp
-                )
-            ) {
-                Text(
-                    text = "Regístrate",
-                    fontFamily = Poppins,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Línea verde decorativa en la base
+            // 1. Encabezado Curvo Verde (Edge-to-Edge)
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.95f)
-                    .height(3.dp)
-                    .background(
-                        color = PrimaryGreenAccent,
-                        shape = RoundedCornerShape(2.dp)
+                    .fillMaxWidth()
+
+                    .clip(CurvedHeaderShape)
+                    .background(PrimaryGreenAccent),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Text(
+                    text = "ANITEC",
+                    color = Color.White,
+                    fontFamily = Poppins,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 52.sp,
+                    letterSpacing = 1.5.sp,
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 32.dp)
+                )
+            }
+
+            // 2. Contenido Central (Títulos e Imagen)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Título en verde oscuro para mayor legibilidad
+                Text(
+                    text = stringResource(R.string.welcome_heading),
+                    color = PrimaryGreen, // #10A363
+                    fontFamily = Poppins,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    letterSpacing = 0.sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Imagen ampliada de carpetas
+                Image(
+                    painter = painterResource(id = R.drawable.welcome_all_animal_folders),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .widthIn(max = 300.dp)
+                        .fillMaxWidth(.92f)
+                        .aspectRatio(1.22f)
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Subtítulo
+                Text(
+                    text = stringResource(R.string.welcome_description),
+                    color = NeutralDark,
+                    fontFamily = Poppins,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 18.sp,
+                    lineHeight = 25.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            // 3. Botones y barra decorativa inferior
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = onNavigateToLogin,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryGreenAccent,
+                        contentColor = Color.White
                     )
-            )
+                ) {
+                    Text(
+                        text = stringResource(R.string.welcome_sign_in),
+                        fontFamily = Poppins,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onNavigateToRegister,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = PrimaryGreenAccent
+                    ),
+                    border = BorderStroke(1.5.dp, PrimaryGreenAccent)
+                ) {
+                    Text(
+                        text = stringResource(R.string.welcome_register),
+                        fontFamily = Poppins,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Línea verde decorativa en la base
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.95f)
+                        .height(3.dp)
+                        .background(
+                            color = PrimaryGreenAccent,
+                            shape = RoundedCornerShape(2.dp)
+                        )
+                )
+            }
         }
     }
 }
