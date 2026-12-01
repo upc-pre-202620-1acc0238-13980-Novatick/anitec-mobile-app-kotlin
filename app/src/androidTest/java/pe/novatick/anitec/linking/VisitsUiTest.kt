@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.*
 import org.junit.Assert.*
+import pe.novatick.anitec.R
 import pe.novatick.anitec.debug.DebugLinkingRepository
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.HomeVisit
@@ -100,6 +101,7 @@ class VisitsUiTest {
   compose.onNodeWithTag("visit_cancelled").assert(hasStatus("Cancelada"))
   compose.onNodeWithTag("visit_expired").assert(hasStatus("Atrasada")).performClick()
   compose.onNodeWithText("Atrasada", substring = false).assertIsDisplayed()
+  compose.onNodeWithTag("visit_pending_strip").assertDoesNotExist()
  }
 
  @Test fun overdueVisitOpensModalAndUpdatesTheSameVisit() {
@@ -136,6 +138,8 @@ class VisitsUiTest {
    compose.onNodeWithTag("vis_reschedule_save").performClick()
    compose.onNodeWithTag("visit_reschedule_modal").assertDoesNotExist()
    compose.onNodeWithTag("visit_reschedule").assertDoesNotExist()
+   val pending = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.vis_pending)
+   compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_pending_strip"))).assertExists()
    compose.runOnIdle {
     assertEquals(1, calls)
     assertEquals(old.id, recordedVisit?.id)

@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -46,19 +47,26 @@ class FarmerVisitsUiTest {
   open(language){val vm=remember{LivestockViewModel(DebugLivestockRepository())};DisposableEffect(vm){vm.start();onDispose{vm.close()}};LivestockShell(vm,Profile(UUID(0,1).toString(),"qa@example.invalid","QA","Farmer",Role.GANADERO),{},repo)}
   compose.waitUntil(8000){compose.onAllNodesWithTag("farmer_visit_"+UUID(0,1)).fetchSemanticsNodes().isNotEmpty()}
   rows(3);compose.onNodeWithTag("farmer_visit_"+UUID(0,4)).assertDoesNotExist()
+  val pending=context.getString(R.string.vis_pending)
+  val pendingDot=SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,pending)
+  compose.onNodeWithTag("farmer_visit_"+UUID(0,1)).assert(pendingDot)
+  compose.onNodeWithText(context.getString(R.string.lk_visit_scheduled)).assertDoesNotExist()
   capture("$language-home")
   compose.onNodeWithTag("farmer_visit_"+UUID(0,1)).performScrollTo().performClick()
   compose.waitUntil(8000){compose.onAllNodesWithText("Nina1 · AN-1").fetchSemanticsNodes().isNotEmpty()}
   compose.onNodeWithText(context.getString(R.string.lk_record_care)).assertDoesNotExist()
+  compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_pending_strip"))).assertExists()
   compose.onNodeWithText("QA Vet").assertExists()
   capture("$language-detail")
   compose.onNodeWithContentDescription(context.getString(R.string.animal_back)).performClick()
   compose.onNodeWithText(context.getString(R.string.ls_view_visits)).performScrollTo().performClick()
   compose.waitUntil(8000){compose.onAllNodesWithTag("farmer_visit_"+UUID(0,5)).fetchSemanticsNodes().isNotEmpty()};rows(5)
+  compose.onNodeWithTag("farmer_visit_"+UUID(0,5)).assert(pendingDot)
   capture("$language-list")
   compose.onNodeWithTag("farmer_visit_"+UUID(0,5)).performScrollTo().performClick()
   compose.waitUntil(8000){compose.onAllNodesWithText("Nina5 · AN-5").fetchSemanticsNodes().isNotEmpty()}
   compose.onNodeWithText(context.getString(R.string.lk_record_care)).assertDoesNotExist()
+  compose.onNode(hasText(pending) and hasAnyAncestor(hasTestTag("visit_pending_strip"))).assertExists()
   compose.runOnIdle{assertTrue(repo.calls>=4)}
  }
  @Test fun spanishHomeThreeAllFiveAndBothDetailRoutesReadOnly()=flows("es")

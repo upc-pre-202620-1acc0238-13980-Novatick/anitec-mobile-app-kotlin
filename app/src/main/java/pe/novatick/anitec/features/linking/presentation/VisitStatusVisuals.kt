@@ -2,18 +2,26 @@ package pe.novatick.anitec.features.linking.presentation
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.linking.domain.*
+import pe.novatick.anitec.features.livestock.presentation.LsText
 
 // Re-evaluate on arrival at a scheduled instant and on clock changes while a future visit is visible.
 @Composable
@@ -55,4 +63,25 @@ internal fun VisitStatusDot(state: VisitDisplayStatus) {
    .background(style.halo, CircleShape).padding(4.dp).background(style.dot, CircleShape)
    .semantics { stateDescription = label },
  )
+}
+
+@Composable
+internal fun VisitPendingStrip() {
+ val style = VisitDisplayStatus.SCHEDULED.style()
+ val ink = Color(0xFF7A4900)
+ Surface(
+  modifier = Modifier.fillMaxWidth().testTag("visit_pending_strip"),
+  shape = RoundedCornerShape(10.dp),
+  color = style.halo,
+  border = BorderStroke(1.dp, style.dot),
+ ) {
+  Row(
+   Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+   horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+   verticalAlignment = Alignment.CenterVertically,
+  ) {
+   Icon(painterResource(R.drawable.visit_clock_official), null, Modifier.size(13.dp), tint = ink)
+   LsText(stringResource(style.label), size = 11, bold = true, color = ink)
+  }
+ }
 }
