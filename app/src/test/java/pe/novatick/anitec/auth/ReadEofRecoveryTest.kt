@@ -6,25 +6,35 @@ import org.junit.Assert.*
 import pe.novatick.anitec.core.network.ReadEofRecovery
 import java.util.concurrent.TimeUnit
 import java.io.IOException
+import java.net.InetAddress
 
 class ReadEofRecoveryTest {
+    // A single loopback route isolates the EOF retry from IPv4/IPv6 fallback on CI runners.
+    private fun loopbackServer() = MockWebServer().apply {
+        start(InetAddress.getByName("127.0.0.1"), 0)
+    }
+
+    private fun readRequest(server: MockWebServer) = Request.Builder()
+        .url(server.url("/read").newBuilder().host("127.0.0.1").build())
+        .build()
+
     private fun client(timeout: Long=2000): OkHttpClient {
         val pool=ConnectionPool()
         return OkHttpClient.Builder().connectionPool(pool).addInterceptor(ReadEofRecovery(pool))
             .retryOnConnectionFailure(false).callTimeout(timeout,TimeUnit.MILLISECONDS).build()
     }
     @Test fun getHeaderEofRecoversOnce() {
-        MockWebServer().use {server->
+        loopbackServer().use {server->
             server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
             server.enqueue(MockResponse().setBody("confirmed"))
-            client().newCall(Request.Builder().url(server.url("/read")).build()).execute().use {assertEquals("confirmed",it.body!!.string())}
+            client().newCall(readRequest(server)).execute().use {assertEquals("confirmed",it.body!!.string())}
             assertEquals(2,server.requestCount)
         }
     }
     @Test fun secondEofIsNotRetriedAgain() {
-        MockWebServer().use {server->
+        loopbackServer().use {server->
             repeat(2) {server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))}
-            assertTrue(runCatching {client().newCall(Request.Builder().url(server.url("/read")).build()).execute()}.exceptionOrNull() is IOException)
+            assertTrue(runCatching {client().newCall(readRequest(server)).execute()}.exceptionOrNull() is IOException)
             assertEquals(2,server.requestCount)
         }
     }
