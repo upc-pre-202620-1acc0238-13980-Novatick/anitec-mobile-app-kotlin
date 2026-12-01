@@ -2,6 +2,7 @@ package pe.novatick.anitec.features.linking.presentation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import pe.novatick.anitec.features.auth.domain.*
+import pe.novatick.anitec.features.linking.domain.HomeVisit
 import pe.novatick.anitec.features.linking.domain.LinkedFarmer
 import pe.novatick.anitec.features.linking.domain.LinkingRepository
 import pe.novatick.anitec.features.livestock.domain.*
@@ -11,6 +12,7 @@ data class BasicCareState(val animalId:String="",val farmerId:String="",val titl
  val detail:BasicCare?=null,val reading:Boolean=false,val readError:AuthFailure?=null,val readTarget:Pair<String,String>?=null,
  val draft: ClinicalDraft = ClinicalDraft(),
  val validationAttempt: Int = 0,
+ val visitId: String? = null,
 )
 data class CareSelection(
  val farmers: LinkRead<List<LinkedFarmer>> = LinkRead(),
@@ -38,6 +40,9 @@ class BasicCareViewModel(
  internal val farmerReadOnly: Boolean get() = role == Role.GANADERO
  internal fun maxDate(): String = maxDateAt(now())
  internal fun today(): String = civilDateAt(now())
+ internal fun canEditAttention(detail: BasicCare): Boolean =
+  clinicalWritesEnabled && detail.version != null && detail.veterinarianId == profileId
+ private var editTarget: BasicCare? = null
 
  private val careItemsState = MutableStateFlow(CareItemsState())
  internal val careItems = careItemsState.asStateFlow()
@@ -134,8 +139,9 @@ class BasicCareViewModel(
   uncertainItems.clear()
  }
 
- fun begin(farmer: String, animal: String) {
-  if (!canEditForm()) return
+ fun begin(farmer: String, animal: String, visit: HomeVisit? = null, editing: BasicCare? = null) {
+  if (!canEditForm() || (editing != null && (!canEditAttention(editing) || editing.animalId != animal))) return
+  editTarget = editing
   formTicket++
   farmersRequest?.cancel()
   animalsRequest?.cancel()
@@ -143,8 +149,10 @@ class BasicCareViewModel(
   selectingTarget = farmer.isEmpty() && animal.isEmpty()
   val openedAt = now()
   mutable.value = BasicCareState(
-   animalId = animal, farmerId = farmer,
-   date = minOf(civilDateAt(openedAt), maxDateAt(openedAt)),
+   animalId = animal, farmerId = farmer, visitId = visit?.id,
+   title = editing?.title ?: visit?.reason?.takeIf { careTitleIssue(it) == null }.orEmpty(),
+   description = editing?.description.orEmpty(),
+   date = editing?.date ?: minOf(civilDateAt(openedAt), maxDateAt(openedAt)),
   )
   if (selectingTarget) loadFarmers()
  }
@@ -229,7 +237,7 @@ class BasicCareViewModel(
 
  fun save() {
   val s = state.value
-  if (!canEditForm()) return
+  if (!canEditForm() || s.error?.code in setOf("ATTENTION_ALREADY_EXISTS", "ATTENTION_VERSION_CONFLICT")) return
   mutable.update { it.copy(attempted = true, validationAttempt = it.validationAttempt + 1, error = null) }
   if (role != Role.VETERINARIO) {
    mutable.update { it.copy(error = AuthFailure(AuthProblem.FORBIDDEN, 403)) }
@@ -237,14 +245,15 @@ class BasicCareViewModel(
   }
   if (selectingTarget &&
       selection.value.inventory.value?.content?.any { it.id == s.animalId && it.ownerId == s.farmerId } != true) return
-  val input = NewBasicCare(s.animalId, s.title, s.description, s.date, s.draft)
+  val input = NewBasicCare(s.animalId, s.title, s.description, s.date, s.draft, s.visitId)
   val maxDate = maxDate()
   if (!careInputValid(input, maxDate) || !s.draft.isValid(maxDate)) return
   val ticket = formTicket
+  val editing = editTarget
   mutable.update { it.copy(busy = true) }
   scope.launch {
    try {
-    val result = repo.createCare(s.farmerId, input)
+    val result = if (editing == null) repo.createCare(s.farmerId, input) else repo.editCare(editing, input)
     ensureActive()
     if (ticket == formTicket) mutable.update { it.copy(busy = false, saved = result) }
    } catch (e: CancellationException) {

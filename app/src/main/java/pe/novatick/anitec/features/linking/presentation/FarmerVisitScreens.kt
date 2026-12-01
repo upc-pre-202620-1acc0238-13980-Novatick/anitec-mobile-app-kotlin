@@ -15,6 +15,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.linking.domain.FarmerVisit
+import pe.novatick.anitec.features.linking.domain.VisitDisplayStatus
+import pe.novatick.anitec.features.linking.domain.displayStatus
 import pe.novatick.anitec.features.livestock.presentation.*
 import pe.novatick.anitec.ui.theme.*
 
@@ -26,9 +28,9 @@ import pe.novatick.anitec.ui.theme.*
  Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {items.forEach{item->val v=item.visit
   Surface(onClick={select(item)},Modifier.fillMaxWidth().heightIn(min=66.dp).testTag("farmer_visit_"+v.id),shape=RoundedCornerShape(15.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)){
    Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-    Surface(Modifier.width(40.dp).heightIn(min=44.dp),shape=RoundedCornerShape(11.dp),color=LivestockVisuals.Mint){Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
-     LsText(visitDate(v.time,"d"),size=16,bold=true,color=PrimaryGreen)
-     LsText(visitDate(v.time,"MMM").uppercase(LocalConfiguration.current.locales[0]),size=7,bold=true,color=PrimaryGreen)
+    Surface(Modifier.width(40.dp).heightIn(min=44.dp),shape=RoundedCornerShape(11.dp),color=VisitDisplayStatus.SCHEDULED.style().background){Column(Modifier.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally){
+     LsText(visitDate(v.time,"d"),size=16,bold=true,color=VisitDisplayStatus.SCHEDULED.style().foreground)
+     LsText(visitDate(v.time,"MMM").uppercase(LocalConfiguration.current.locales[0]),size=7,bold=true,color=VisitDisplayStatus.SCHEDULED.style().foreground)
     }}
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
      LsText(listOfNotNull(v.animal,v.reason?.takeIf(String::isNotBlank)).joinToString(" · "),size=11,bold=true)
@@ -36,6 +38,7 @@ import pe.novatick.anitec.ui.theme.*
       Icon(painterResource(R.drawable.ic_clock),null,Modifier.size(14.dp),tint=Color.Unspecified)
       LsText(visitTime(v.time)+" · "+item.vetName,Modifier.weight(1f),size=9,color=NeutralSlate)
      }
+     VisitStatusBadge(VisitDisplayStatus.SCHEDULED)
     }
     Icon(painterResource(R.drawable.visit_chevron_official),null,Modifier.size(17.dp),tint=Color.Unspecified)
    }
@@ -45,7 +48,9 @@ import pe.novatick.anitec.ui.theme.*
 @Composable private fun FarmerVisitsRead(s:FarmerVisitsState,retry:()->Unit,content:@Composable (List<FarmerVisit>)->Unit){
  if(s.loading)LsLoading(stringResource(R.string.lk_loading))
  s.error?.let{VisitReadError(it);LsAction(stringResource(R.string.lk_reload),retry)}
- s.items?.let{if(it.isEmpty()){
+ val source = s.items
+ val now = rememberVisitClock(source.orEmpty().map { it.visit })
+ source?.filter { it.visit.displayStatus(now) == VisitDisplayStatus.SCHEDULED }?.let{if(it.isEmpty()){
   Column(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
    Icon(painterResource(R.drawable.ic_calendar),null,Modifier.size(28.dp),tint=NeutralSlate)
    LsText(stringResource(R.string.fv_empty),size=12,color=NeutralSlate)
@@ -69,7 +74,9 @@ import pe.novatick.anitec.ui.theme.*
  }
 }
 @Composable fun FarmerVisitDetailScreen(vm:FarmerVisitsViewModel,id:String,back:()->Unit){
- RefreshFarmerVisits(vm);val s by vm.state.collectAsState();val item=s.items?.firstOrNull{it.visit.id==id}
+ RefreshFarmerVisits(vm);val s by vm.state.collectAsState()
+ val now = rememberVisitClock(s.items.orEmpty().map { it.visit })
+ val item = s.items?.firstOrNull { it.visit.id == id && it.visit.displayStatus(now) == VisitDisplayStatus.SCHEDULED }
  AnimalPage(stringResource(R.string.vis_detail),back,subtitle=item?.visit?.reason,titleSize=20){
   if(s.loading)LsLoading(stringResource(R.string.lk_loading))
   s.error?.let{VisitReadError(it);LsAction(stringResource(R.string.lk_reload),vm::load)}

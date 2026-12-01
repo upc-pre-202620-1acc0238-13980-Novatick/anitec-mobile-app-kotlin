@@ -72,7 +72,7 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   val draft = input.draft
   val maxDate = clinicalDateLimit()
   if (!careInputValid(input, maxDate) || !draft.isValid(maxDate)) throw AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR")
-  if (!draft.isEmpty && !clinicalWritesEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  if ((!draft.isEmpty || input.visitId != null) && !clinicalWritesEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
   animal(farmerId, input.animalId)
   checkClinicalIdentity(me)
   val treatments = draft.treatments.map { TreatmentRequest(it.name!!.trim(), it.description.trim(), it.date) }
@@ -83,6 +83,7 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
    input.animalId, input.title, input.description, input.date,
    treatments.takeIf(List<*>::isNotEmpty), vaccines.takeIf(List<*>::isNotEmpty),
    draft.careItems.map { CareItemRequest(it.trim()) }.takeIf(List<*>::isNotEmpty),
+   visitId = input.visitId?.let(::id),
   )
   val result = basicCare(requests.execute { expected(api.createCare(it, request), 201) }, includeClinical = !draft.isEmpty)
   checkClinicalIdentity(me)
@@ -94,6 +95,26 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
       result.vaccinations.groupingBy { it }.eachCount() !=
       vaccines.map { CareVaccination(it.name, it.appliedDate, it.observations) }.groupingBy { it }.eachCount())) invalid()
   result
+ }
+
+ override suspend fun editCare(original: BasicCare, input: NewBasicCare): BasicCare = mapped {
+  val me = role(Role.VETERINARIO)
+  val version = original.version
+  if (!clinicalWritesEnabled || version == null || original.veterinarianId != me.id) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  if (original.animalId != input.animalId || !input.draft.isEmpty || input.visitId != null || !careInputValid(input)) {
+   throw AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR")
+  }
+  val latest = care(original.id, original.animalId)
+  if (latest.veterinarianId != me.id) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  if (latest.version != version) throw AuthFailure(AuthProblem.SERVER, 409, "ATTENTION_VERSION_CONFLICT")
+  checkClinicalIdentity(me)
+  val payload = CareEditRequest(version, input.title, input.description, input.date)
+  val updated = basicCare(requests.execute { expected(api.editCare(it, latest.id, payload)) }, includeClinical = true)
+  checkClinicalIdentity(me)
+  if (updated.id != latest.id || updated.animalId != latest.animalId || updated.veterinarianId != me.id ||
+      updated.version != version + 1 || updated.title != input.title.trim() ||
+      updated.description != input.description || updated.date != input.date) invalid()
+  updated
  }
 
  override suspend fun careItems(attentionId: String): List<CareItem> = mapped {
@@ -124,6 +145,26 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   id(dto.authorId), dto.authorName?.takeIf(String::isNotBlank), date(dto.createdAt),
   CareItemSource.entries.firstOrNull { it.name == dto.source } ?: invalid(),
  )
+
+ override val recentCareEnabled: Boolean get() = clinicalWritesEnabled
+
+ override suspend fun recentCare(page: Int, size: Int): RecentCarePage = mapped {
+  val me = role(Role.GANADERO)
+  if (!recentCareEnabled) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  val response = requests.execute { expected(api.recentCare(it, page, size)) }
+  checkClinicalIdentity(me)
+  val rows = response.content ?: invalid()
+  val hasNext = response.hasNext ?: invalid()
+  if (response.page != page || response.size != size || rows.size > size || (hasNext && rows.size != size)) invalid()
+  val entries = rows.map {
+   id(it.veterinarianId)
+   date(it.careCreatedAt)
+   RecentCare(id(it.animalId), it.animalName,
+    CareSummary(id(it.attentionId), text(it.title), text(it.vetName), civilDate(it.attentionDate), text(it.summary)))
+  }
+  if (entries.distinctBy { it.summary.id }.size != entries.size) invalid()
+  RecentCarePage(entries, hasNext)
+ }
 
  private fun checkClinicalIdentity(me: Profile) {
   val current = profile()
@@ -170,9 +211,7 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   val result=requests.execute {expected(api.visits(it,day.utc(day.start),day.utc(day.end)))}.map {d->
    id(d.animalId);id(d.farmerId)
    if(d.type !in listOf("VISITA","CONTROL") || d.status !in listOf("PROGRAMADA","COMPLETADA","CANCELADA"))invalid()
-   val raw=date(d.scheduledAt).replace(Regex("\\.\\d+Z$"),"Z")
-   val instant=SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.US).apply {timeZone=java.util.TimeZone.getTimeZone("UTC")}.parse(raw)!!.time
-   HomeVisit(id(d.id),d.animalName,text(d.farmerName),instant,d.status!!,d.reason,id(d.animalId),id(d.farmerId),d.type!!)
+   HomeVisit(id(d.id),d.animalName,text(d.farmerName),visitInstant(d.scheduledAt),d.status!!,d.reason,id(d.animalId),id(d.farmerId),d.type!!)
   }
   if(result.map {it.id}.distinct().size!=result.size)invalid()
   result.filter {day.contains(it.time)}.sortedBy {it.time}
@@ -180,17 +219,20 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
  override suspend fun upcomingVisits()=mapped {
   val me=role(Role.GANADERO)
   val result=requests.execute{expected(api.upcomingVisits(it))}.map{d->
-   val stamp=text(d.scheduledAt)
-   if(!stamp.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z")))invalid()
-   val base=stamp.replace(Regex("\\.\\d+Z$"),"Z")
-   val time=SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC");isLenient=false}.parse(base)!!.time+
-    (Regex("\\.(\\d+)Z$").find(stamp)?.groupValues?.get(1)?.take(3)?.padEnd(3,'0')?.toLong() ?: 0L)
+   val time = visitInstant(d.scheduledAt)
    if(d.status!="PROGRAMADA" || d.type !in listOf("VISITA","CONTROL"))invalid()
    FarmerVisit(HomeVisit(id(d.id),text(d.animalName),text(d.farmerName),time,d.status!!,d.reason,id(d.animalId),me.id,d.type!!),text(d.animalCode),text(d.vetName))
   }
   if(profile()?.id!=me.id || profile()?.role!=Role.GANADERO)throw AuthFailure(AuthProblem.RELOGIN)
   if(result.map{it.visit.id}.distinct().size!=result.size)invalid()
   result.sortedWith(compareBy<FarmerVisit>{it.visit.time}.thenBy{it.visit.id})
+ }
+ private fun visitInstant(value: String?): Long {
+   val stamp=text(value)
+   if(!stamp.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z")))invalid()
+   val base=stamp.replace(Regex("\\.\\d+Z$"),"Z")
+   return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC");isLenient=false}.parse(base)!!.time+
+    (Regex("\\.(\\d+)Z$").find(stamp)?.groupValues?.get(1)?.take(3)?.padEnd(3,'0')?.toLong() ?: 0L)
  }
  override suspend fun scheduleVisit(farmerId:String,animalId:String,scheduledAt:String,reason:String)=mapped {
   role(Role.VETERINARIO)

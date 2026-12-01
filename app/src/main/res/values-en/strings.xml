@@ -88,4 +88,15 @@
     <string name="cl_text_count_accessible">%1$d of %2$d characters</string>
     <string name="cl_text_adjust">Shorten the text to the displayed limit.</string>
     <string name="cl_care_content_required">A care instruction is required.</string>
+    <string name="clinical_more">Load more</string>
+    <string name="clinical_recent_empty">There are no care instructions yet.</string>
+    <string name="cl_visit_duplicate">This visit already has a care record. Check the animal profile.</string>
+    <string name="cl_visit_unavailable">This visit is no longer available for recording care.</string>
+    <string name="cl_edit_attention">Edit care record</string>
+    <string name="cl_edit_sub">Update the date, reason and description</string>
+    <string name="cl_edit_existing">Recorded components · read only</string>
+    <string name="cl_edit_conflict">The care record changed since you opened it. Open the current version before editing again.</string>
+    <string name="cl_edit_reload">Open current version</string>
+    <string name="vis_overdue">Overdue</string>
+    <string name="vis_status_unavailable">Status unavailable</string>
 </resources>

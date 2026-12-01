@@ -9,6 +9,7 @@ import org.junit.*
 import org.junit.Assert.*
 import pe.novatick.anitec.debug.DebugLinkingRepository
 import pe.novatick.anitec.features.auth.domain.*
+import pe.novatick.anitec.features.linking.domain.HomeVisit
 import pe.novatick.anitec.features.linking.presentation.*
 import pe.novatick.anitec.ui.theme.AniTecTheme
 import java.util.*
@@ -66,5 +67,35 @@ class VisitsUiTest {
   open(scenario="visits");compose.onNodeWithText("Ver agenda").performScrollTo().performClick()
   compose.onNodeWithText("Control general").assertExists();compose.onNodeWithTag("vis_next_days").performScrollTo().performClick();compose.onNodeWithText("Control general").assertDoesNotExist();compose.onNodeWithText("Inicio",substring=false).performClick();compose.onNodeWithText("Ver agenda").performScrollTo().performClick();compose.onNodeWithText("Control general").assertExists();compose.onNodeWithTag("vis_next_days").performScrollTo().performClick();compose.onNodeWithTag("vis_previous_days").performClick();compose.onNodeWithText("Control general").assertExists()
  }
- @Test fun homeVisitOpensDetailAndCareRemainsDisabled(){open(scenario="visits");compose.onNodeWithText("Control general").performScrollTo().performClick();compose.onNodeWithText("Detalle de visita").assertExists();compose.onNodeWithText("Registrar atención").performScrollTo().assertIsNotEnabled()}
+ @Test fun homeVisitOpensDetailAndUnsupportedCareActionIsAbsent(){open(scenario="visits");compose.onNodeWithText("Control general").performScrollTo().performClick();compose.onNodeWithText("Detalle de visita").assertExists();compose.onNodeWithTag("visit_register_care").assertDoesNotExist()}
+ @Test fun agendaCardsAndDetailShowTextForEveryState() {
+  val instant = System.currentTimeMillis()
+  val overdue = HomeVisit("expired", "Luna", "QA", instant - 60_000, "PROGRAMADA", "QA vencida")
+  val appointments = listOf(
+   overdue,
+   overdue.copy(id = "future", time = instant + 120_000, reason = "QA programada"),
+   overdue.copy(id = "completed", status = "COMPLETADA", reason = "QA completada"),
+   overdue.copy(id = "cancelled", status = "CANCELADA", reason = "QA cancelada"),
+  )
+  compose.setContent {
+   val context = InstrumentationRegistry.getInstrumentation().targetContext
+   val config = remember { Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag("es")) } }
+   val localized = remember { context.createConfigurationContext(config) }
+   CompositionLocalProvider(LocalContext provides localized, LocalResources provides localized.resources, LocalConfiguration provides config) {
+    AniTecTheme {
+     var selected by remember { mutableStateOf<HomeVisit?>(null) }
+     val visit = selected
+     if (visit == null) VisitRows(appointments) { selected = it } else {
+      androidx.compose.foundation.layout.Column { VisitDetailInformation(visit, "QA") }
+     }
+    }
+   }
+  }
+  compose.onNodeWithTag("visit_future").assertTextContains("Programada")
+  compose.onNodeWithTag("visit_completed").assertTextContains("Completada")
+  compose.onNodeWithTag("visit_cancelled").assertTextContains("Cancelada")
+  compose.onNodeWithTag("visit_expired").assertTextContains("Vencida").performClick()
+  compose.onNodeWithText("Vencida", substring = false).assertIsDisplayed()
+ }
+
 }

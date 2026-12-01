@@ -43,23 +43,30 @@ private fun shiftDay(day:VisitDay,amount:Int):VisitDay=Calendar.getInstance().ap
 @Composable internal fun VisitReadError(error:AuthFailure){
  LsNotice(stringResource(when{error.status==403->R.string.lk_denied;error.status==404->R.string.vis_missing;error.status==400 || error.code=="INVALID_DATE"->R.string.vis_invalid;error.problem in listOf(AuthProblem.RELOGIN,AuthProblem.UNAUTHORIZED)->R.string.lk_session;else->R.string.vis_read_error}),true)
 }
-@Composable internal fun VisitRows(items:List<HomeVisit>,select:(HomeVisit)->Unit){
- Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),color=Color.White,border=BorderStroke(1.dp,LivestockVisuals.Border)){
-  Column{items.forEachIndexed{index,item->
-   if(index>0)HorizontalDivider(color=LivestockVisuals.Border)
-   Surface(onClick={select(item)},color=Color.White,modifier=Modifier.fillMaxWidth().testTag("visit_"+item.id)){
-    Row(Modifier.padding(horizontal=10.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-     LsText(visitTime(item.time),size=10,bold=true,color=PrimaryGreen)
-     val status=stringResource(when(item.status){"COMPLETADA"->R.string.lk_visit_completed;"CANCELADA"->R.string.lk_visit_cancelled;else->R.string.lk_visit_scheduled})
-     Box(Modifier.size(15.dp).background(LivestockVisuals.Mint,CircleShape).padding(4.dp).background(when(item.status){"CANCELADA"->Color(0xFFDF6262);"COMPLETADA"->PrimaryGreen;else->PrimaryGreenAccent},CircleShape).semantics{contentDescription=status})
-     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-      LsText(item.reason?.takeIf(String::isNotBlank) ?: stringResource(R.string.lk_visit),size=11,bold=true)
-      LsText(listOfNotNull(item.animal,item.farmer).joinToString(" · "),size=9,color=NeutralSlate)
+@Composable
+internal fun VisitRows(items: List<HomeVisit>, select: ((HomeVisit) -> Unit)?) {
+ val now = rememberVisitClock(items)
+ Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.White,
+  border = BorderStroke(1.dp, LivestockVisuals.Border)) {
+  Column {
+   items.forEachIndexed { index, item ->
+    if (index > 0) HorizontalDivider(color = LivestockVisuals.Border)
+    val status = item.displayStatus(now)
+    val modifier = Modifier.fillMaxWidth().testTag("visit_" + item.id)
+    Row(
+     (if (select == null) modifier else modifier.clickable { select(item) }).padding(horizontal = 10.dp, vertical = 9.dp),
+     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+     LsText(visitTime(item.time), size = 10, bold = true, color = LivestockVisuals.Ink)
+     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+      LsText(item.reason?.takeIf(String::isNotBlank) ?: stringResource(R.string.lk_visit), size = 11, bold = true)
+      LsText(listOfNotNull(item.animal, item.farmer).joinToString(" · "), size = 10, color = LivestockVisuals.Secondary)
+      VisitStatusBadge(status)
      }
-     Icon(painterResource(R.drawable.visit_chevron_official),null,Modifier.size(17.dp),tint=Color.Unspecified)
+     if (select != null) Icon(painterResource(R.drawable.visit_chevron_official), null, Modifier.size(17.dp), tint = Color.Unspecified)
     }
    }
-  }}
+  }
  }
 }
 @Composable fun VisitsAgendaScreen(vm:VisitsViewModel,schedule:()->Unit,select:(HomeVisit)->Unit){
@@ -96,25 +103,37 @@ private fun shiftDay(day:VisitDay,amount:Int):VisitDay=Calendar.getInstance().ap
   }
  }
 }
-@Composable fun VisitDetailScreen(vm:VisitsViewModel,id:String,at:Long,vetName:String,back:()->Unit){
+@Composable fun VisitDetailScreen(
+ vm: VisitsViewModel, id: String, at: Long, vetName: String,
+ registerCare: ((HomeVisit) -> Unit)? = null, back: () -> Unit,
+) {
  val s by vm.state.collectAsState();LaunchedEffect(id,at){vm.loadDetail(id,VisitDay.current(at))}
  AnimalPage(stringResource(R.string.vis_detail),back,subtitle=s.detail?.reason,titleSize=20){
   if(s.detailLoading)LsLoading(stringResource(R.string.lk_loading))
   s.detailError?.let{VisitReadError(it);LsAction(stringResource(R.string.lk_reload),{vm.loadDetail(id,VisitDay.current(at))})}
-  s.detail?.let{item->
+  s.detail?.takeIf { it.id == id }?.let{item->
    VisitDetailInformation(item,vetName)
-   Button({},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=false,shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(disabledContainerColor=PrimaryGreenAccent,disabledContentColor=Color.White)){
-    Icon(painterResource(R.drawable.link_attention_official),null,Modifier.size(20.dp),tint=Color.White);Spacer(Modifier.width(8.dp));LsText(stringResource(R.string.lk_record_care),size=12,bold=true,color=Color.White)
+   // The fresh agenda read only returns assigned visits with an active link.
+   if (registerCare != null && s.detailVerified && item.hasCareRegistrationContext()) {
+    LsAction(stringResource(R.string.lk_record_care), { registerCare(item) },
+     Modifier.fillMaxWidth().testTag("visit_register_care"), primary = true, icon = R.drawable.link_attention_official)
    }
-   LsText(stringResource(R.string.lk_action_soon),size=10,color=NeutralSlate)
   }
  }
 }
 @Composable internal fun VisitDetailInformation(item:HomeVisit,vetName:String,animalLabel:String=item.animal ?: item.animalId.orEmpty(),activityType:String?=null){
-   Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),color=PrimaryGreenAccent){
-    Row(Modifier.padding(18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
-     Box(Modifier.size(53.dp).background(Color.White.copy(alpha=.16f),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){Icon(painterResource(R.drawable.visit_banner_calendar_official),null,Modifier.size(32.dp),tint=Color.Unspecified)}
-     Column{LsText(visitDate(item.time,"EEEE, d MMMM").uppercase(LocalConfiguration.current.locales[0]),size=8,bold=true,color=Color.White);LsText(visitTime(item.time),size=28,bold=true,color=Color.White);LsText(stringResource(when(item.status){"COMPLETADA"->R.string.lk_visit_completed;"CANCELADA"->R.string.lk_visit_cancelled;else->R.string.lk_visit_scheduled}),size=9,color=Color.White)}
+   val state = item.displayStatus(rememberVisitClock(listOf(item)))
+   val style = state.style()
+   Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = style.background) {
+    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+     Box(Modifier.size(50.dp).background(Color.White.copy(alpha = .65f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+      Icon(painterResource(style.icon), null, Modifier.size(28.dp), tint = style.foreground)
+     }
+     Column(Modifier.weight(1f)) {
+      LsText(visitDate(item.time, "EEEE, d MMMM").uppercase(LocalConfiguration.current.locales[0]), size = 9, bold = true, color = style.foreground)
+      LsText(visitTime(item.time), size = 27, bold = true, color = style.foreground)
+      LsText(stringResource(style.label), size = 11, bold = true, color = style.foreground)
+     }
     }
    }
    LsText(stringResource(R.string.vis_information),Modifier.padding(top=8.dp),bold=true)

@@ -18,8 +18,19 @@ data class VetLink(val id: String,val farmerId: String,val farmerName: String,va
 data class LinkedFarm(val id: String,val name: String,val animals: Long)
 data class LinkedFarmer(val id: String,val name: String,val animals: Long,val farms: List<LinkedFarm>)
 data class LinkCapacity(val vetId: String,val allowed: Int,val active: Int,val revision: Long)
+data class RecentCare(val animalId: String, val animalName: String?, val summary: pe.novatick.anitec.features.livestock.domain.CareSummary)
+data class RecentCarePage(val entries: List<RecentCare>, val hasNext: Boolean)
+
 interface LinkingRepository {
+    val recentCareEnabled: Boolean get() = false
+    suspend fun recentCare(page: Int, size: Int): RecentCarePage =
+        throw AuthFailure(AuthProblem.FORBIDDEN, 403)
     val clinicalWritesEnabled: Boolean get() = false
+    suspend fun editCare(
+        original: pe.novatick.anitec.features.livestock.domain.BasicCare,
+        input: pe.novatick.anitec.features.livestock.domain.NewBasicCare,
+    ): pe.novatick.anitec.features.livestock.domain.BasicCare =
+        throw AuthFailure(AuthProblem.FORBIDDEN, 403)
     suspend fun careItems(attentionId: String): List<CareItem> =
         throw AuthFailure(AuthProblem.FORBIDDEN, 403)
     suspend fun addCareItem(attentionId: String, animalId: String, content: String): CareItem =

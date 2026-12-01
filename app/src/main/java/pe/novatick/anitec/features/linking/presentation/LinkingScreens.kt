@@ -281,7 +281,7 @@ import pe.novatick.anitec.ui.theme.*
  val vs by visits.state.collectAsState()
  DisposableEffect(vm){vm.refresh();onDispose{vm.close()}}
  val nav=rememberNavController();val entry by nav.currentBackStackEntryAsState();val route=entry?.destination?.route
- val tab=when{route=="home" || route=="care_create"->VeterinarianTab.HOME;route=="profile"->VeterinarianTab.PROFILE;route=="agenda" || route=="schedule" || route?.startsWith("visit/")==true->VeterinarianTab.AGENDA;else->VeterinarianTab.RANCHERS}
+ val tab=when{route=="home" || route=="care_create"->VeterinarianTab.HOME;route=="profile"->VeterinarianTab.PROFILE;route=="agenda" || route=="schedule" || route?.startsWith("visit/")==true || route?.startsWith("visit_care/")==true->VeterinarianTab.AGENDA;else->VeterinarianTab.RANCHERS}
  val s by vm.state.collectAsState()
  val labels=mapOf(VeterinarianTab.HOME to stringResource(R.string.lk_home),VeterinarianTab.AGENDA to stringResource(R.string.lk_agenda),VeterinarianTab.RANCHERS to stringResource(R.string.lk_farmers),VeterinarianTab.PROFILE to stringResource(R.string.lk_profile))
  val blocked=s.busy || vs.form.busy || vs.form.uncertain || cs.busy || items.adding
@@ -328,7 +328,29 @@ import pe.novatick.anitec.ui.theme.*
    composable("care/{animal}/{id}") { entry ->
     val animal = entry.arguments?.getString("animal").orEmpty()
     val id = entry.arguments?.getString("id").orEmpty()
-    BasicCareDetail(care, animal, id, s.animal.value, { nav.navigate("care_items/$animal/$it") }) { nav.popBackStack() }
+    BasicCareDetail(care, animal, id, s.animal.value, { nav.navigate("care_items/$animal/$it") },
+     edit = { nav.navigate("care_edit/$animal/$id") }) { nav.popBackStack() }
+   }
+   composable("care_edit/{animal}/{id}") { entry ->
+    val animal = entry.arguments?.getString("animal").orEmpty()
+    val id = entry.arguments?.getString("id").orEmpty()
+    val target = remember(animal, id) {
+     cs.detail?.takeIf { it.id == id && it.animalId == animal && care.canEditAttention(it) }
+    }
+    val owner = s.farmerContext.orEmpty()
+    if (target != null && owner.isNotEmpty()) {
+     BasicCareForm(care, owner, animal, s.animal.value?.takeIf { it.id == animal },
+      back = { nav.popBackStack() }, reconcile = { _, _ -> nav.popBackStack() }, editing = target,
+     ) { _, _ ->
+      vm.readAnimal(owner, animal)
+      care.readHistory(animal)
+      nav.popBackStack()
+     }
+    } else {
+     AnimalPage(stringResource(R.string.cl_edit_attention), { nav.popBackStack() }) {
+      LsNotice(stringResource(R.string.lk_denied), true)
+     }
+    }
    }
    composable("care_items/{animal}/{id}") { entry ->
     val animal = entry.arguments?.getString("animal").orEmpty()
@@ -339,7 +361,52 @@ import pe.novatick.anitec.ui.theme.*
    composable("profile"){pe.novatick.anitec.ui.screens.home.RancherProfileScreen(userName=profile.name+" "+profile.lastName,userEmail=profile.email,userRole=stringResource(R.string.lk_veterinarian_role),onLogoutClick=logout)}
    composable("agenda"){VisitsAgendaScreen(visits,schedule,select)}
    composable("schedule"){VisitScheduleScreen(visits,{nav.popBackStack()},{nav.popBackStack();nav.navigate("agenda"){launchSingleTop=true}})}
-   composable("visit/{id}/{at}"){entry->VisitDetailScreen(visits,entry.arguments?.getString("id").orEmpty(),entry.arguments?.getString("at")?.toLongOrNull() ?: 0L,profile.name+" "+profile.lastName){nav.popBackStack()}}
+   composable("visit/{id}/{at}") { entry ->
+    val visitId = entry.arguments?.getString("id").orEmpty()
+    val at = entry.arguments?.getString("at")?.toLongOrNull() ?: 0L
+    val register: ((HomeVisit) -> Unit)? = if (care.clinicalWritesEnabled) {
+     { item -> nav.navigate("visit_care/" + item.id + "/" + item.time) }
+    } else null
+    VisitDetailScreen(visits, visitId, at, profile.name + " " + profile.lastName, register) { nav.popBackStack() }
+   }
+   composable("visit_care/{id}/{at}") { entry ->
+    val id = entry.arguments?.getString("id").orEmpty()
+    val at = entry.arguments?.getString("at")?.toLongOrNull() ?: 0L
+    val appointment = vs.detail?.takeIf { it.id == id && it.time == at && it.status == "PROGRAMADA" }
+    val owner = appointment?.farmerId
+    val animal = appointment?.animalId
+    LaunchedEffect(id, at) {
+     if (vs.detail?.id != id) visits.loadDetail(id, VisitDay.current(at))
+    }
+    val context = s.animal.value?.takeIf { it.id == animal && s.farmerContext == owner }
+    LaunchedEffect(owner, animal) {
+     if (owner != null && animal != null && context == null) vm.readAnimal(owner, animal)
+    }
+    if (appointment != null && owner != null && animal != null && context != null && care.clinicalWritesEnabled) {
+     BasicCareForm(care, owner, animal, context, { nav.popBackStack() },
+      reconcile = { _, _ -> nav.popBackStack() }, visit = appointment,
+      confirmed = { result ->
+       visits.careRecorded(appointment)
+       vm.readAnimal(owner, animal)
+       nav.navigate("care/" + animal + "/" + result.id) { popUpTo("visit_care/{id}/{at}") { inclusive = true } }
+      },
+     ) { _, _ -> }
+    } else {
+     AnimalPage(stringResource(R.string.lk_record_care), { nav.popBackStack() }) {
+      val issue = vs.detailError ?: s.animal.error.takeIf { s.animalId == animal }
+      when {
+       issue != null -> {
+        LsNotice(animalFailureText(issue), true)
+        LsAction(stringResource(R.string.lk_reload), {
+         if (owner != null && animal != null) vm.readAnimal(owner, animal) else visits.loadDetail(id, VisitDay.current(at))
+        })
+       }
+       vs.detail?.id == id && appointment == null -> LsNotice(stringResource(R.string.cl_visit_unavailable))
+       else -> LsLoading(stringResource(R.string.lk_loading))
+      }
+     }
+    }
+   }
   }
  }}
 }

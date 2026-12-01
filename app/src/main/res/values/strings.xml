@@ -88,4 +88,15 @@
     <string name="cl_text_count_accessible">%1$d de %2$d caracteres</string>
     <string name="cl_text_adjust">Reduce el texto al límite indicado.</string>
     <string name="cl_care_content_required">La indicación de cuidado es obligatoria.</string>
+    <string name="clinical_more">Cargar más</string>
+    <string name="clinical_recent_empty">Todavía no hay indicaciones de cuidado.</string>
+    <string name="cl_visit_duplicate">Ya existe una atención para esta visita. Consulta la ficha del animal.</string>
+    <string name="cl_visit_unavailable">La visita ya no está disponible para registrar una atención.</string>
+    <string name="cl_edit_attention">Editar atención</string>
+    <string name="cl_edit_sub">Actualiza la fecha, el motivo y la descripción</string>
+    <string name="cl_edit_existing">Componentes registrados · solo lectura</string>
+    <string name="cl_edit_conflict">La atención cambió desde que la abriste. Abre la versión actual antes de volver a editar.</string>
+    <string name="cl_edit_reload">Abrir versión actual</string>
+    <string name="vis_overdue">Vencida</string>
+    <string name="vis_status_unavailable">Estado no disponible</string>
 </resources>
