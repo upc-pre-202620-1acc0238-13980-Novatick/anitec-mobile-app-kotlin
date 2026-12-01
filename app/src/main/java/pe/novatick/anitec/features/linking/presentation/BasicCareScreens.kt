@@ -53,13 +53,17 @@ fun BasicCareForm(
  back: () -> Unit,
  reconcile: ((String, String) -> Unit)? = null,
  visit: HomeVisit? = null,
+ editing: BasicCare? = null,
  confirmed: ((BasicCare) -> Unit)? = null,
  saved: (String, String) -> Unit,
 ) {
  val s by vm.state.collectAsState()
  val choices by vm.selection.collectAsState()
  val selectTarget = farmer.isEmpty() && animal.isEmpty()
- LaunchedEffect(farmer, animal, visit?.id) { vm.begin(farmer, animal, visit) }
+ LaunchedEffect(farmer, animal, visit?.id, editing?.id) {
+  vm.begin(farmer, animal, visit, editing)
+  if (editing != null) vm.readCareItems(animal, editing.id)
+ }
  LaunchedEffect(s.saved) {
   s.saved?.let { result ->
    vm.consumeSaved()
@@ -67,7 +71,8 @@ fun BasicCareForm(
   }
  }
  val duplicate = s.error?.code == "ATTENTION_ALREADY_EXISTS"
- val locked = s.busy || s.uncertain || duplicate
+ val conflict = s.error?.code == "ATTENTION_VERSION_CONFLICT"
+ val locked = s.busy || s.uncertain || duplicate || conflict
  val maxDate = vm.maxDate()
  val errors = if (s.attempted) careFormErrors(s, maxDate) else emptyMap()
  val firstInvalid = errors.keys.firstOrNull()
@@ -85,8 +90,8 @@ fun BasicCareForm(
    picker = false
   }
  }
- AnimalPage(stringResource(R.string.lk_record_care), back, busy = s.busy,
-  subtitle = stringResource(R.string.care_form_sub), pinnedHeader = true,
+ AnimalPage(stringResource(if (editing == null) R.string.lk_record_care else R.string.cl_edit_attention), back, busy = s.busy,
+  subtitle = stringResource(if (editing == null) R.string.care_form_sub else R.string.cl_edit_sub), pinnedHeader = true,
  ) {
   if (selectTarget) {
    val farmers = choices.farmers.value.orEmpty()
@@ -152,13 +157,18 @@ fun BasicCareForm(
     multiline = true, interfaceLimit = true,
    )
   }
-  ClinicalDraftFields(vm, s.draft, s.date, maxDate, locked, errors, scrollToField)
+  if (editing == null) {
+   ClinicalDraftFields(vm, s.draft, s.date, maxDate, locked, errors, scrollToField)
+  } else {
+   ExistingClinicalComponents(vm, editing)
+  }
   s.error?.let { error ->
    if (error.status != 400 || errors.isEmpty()) {
     val message = when {
      error.problem == AuthProblem.RELOGIN || error.problem == AuthProblem.UNAUTHORIZED -> stringResource(R.string.lk_session)
      error.problem == AuthProblem.NETWORK -> stringResource(R.string.care_save_network)
      duplicate -> stringResource(R.string.cl_visit_duplicate)
+     conflict -> stringResource(R.string.cl_edit_conflict)
      error.code == "INVALID_DATE" -> stringResource(R.string.care_server_date)
      error.status == 400 -> stringResource(R.string.care_server_validation)
      s.uncertain -> null
@@ -173,8 +183,11 @@ fun BasicCareForm(
     LsAction(stringResource(R.string.cl_reconcile), { reconcile(s.farmerId, s.animalId) })
    }
   }
+  if (conflict && editing != null) {
+   LsAction(stringResource(R.string.cl_edit_reload), back)
+  }
   if (s.busy) LsLoading(stringResource(R.string.lk_loading))
-  LsAction(stringResource(R.string.care_save), vm::save, Modifier.fillMaxWidth().testTag("care_save"),
+  LsAction(stringResource(if (editing == null) R.string.care_save else R.string.cl_save), vm::save, Modifier.fillMaxWidth().testTag("care_save"),
    primary = true, enabled = !locked && s.saved == null,
   )
  }
@@ -257,7 +270,7 @@ internal fun CareFieldError(message: String) {
 
 @Composable fun BasicCareDetail(
  vm: BasicCareViewModel, animal: String, id: String, animalInfo: AnimalDetail? = null,
- openCareItems: ((String) -> Unit)? = null, back: () -> Unit,
+ openCareItems: ((String) -> Unit)? = null, edit: (() -> Unit)? = null, back: () -> Unit,
 ) {
  val s by vm.state.collectAsState();LaunchedEffect(animal,id){vm.read(id,animal)}
  AnimalPage(stringResource(R.string.care_detail),back){
@@ -320,7 +333,38 @@ internal fun CareFieldError(message: String) {
      }
     }
    }
+   if (edit != null && vm.canEditAttention(value)) {
+    LsAction(stringResource(R.string.cl_edit), edit, Modifier.fillMaxWidth().testTag("care_edit"),
+     primary = true, icon = R.drawable.ic_edit)
+   }
   }
+ }
+}
+
+@Composable
+private fun ExistingClinicalComponents(vm: BasicCareViewModel, detail: BasicCare) {
+ val state by vm.careItems.collectAsState()
+ LsText(stringResource(R.string.cl_edit_existing), bold = true)
+ LsText(stringResource(R.string.care_treatments), bold = true)
+ detail.treatments.forEach { treatment ->
+  CareDatedEntry(treatment.name ?: treatment.description, treatment.date, Color(0xFFB45309),
+   R.drawable.ic_book, treatment.description.takeIf { treatment.name != null })
+ }
+ if (detail.treatments.isEmpty()) CarePanel(stringResource(R.string.care_no_treatments))
+ LsText(stringResource(R.string.care_vaccinations), bold = true)
+ detail.vaccinations.forEach { CareDatedEntry(it.name, it.date, Color(0xFF3366DD), R.drawable.ic_vaccine, it.observations) }
+ if (detail.vaccinations.isEmpty()) CarePanel(stringResource(R.string.care_no_vaccinations))
+ LsText(stringResource(R.string.care_instructions), bold = true)
+ val result = state.result.takeIf { state.target == (detail.animalId to detail.id) }
+ val error = result?.error
+ when {
+  result == null || result.loading -> LsLoading(stringResource(R.string.lk_loading))
+  error != null -> {
+   LsNotice(animalFailureText(error), true)
+   LsAction(stringResource(R.string.lk_reload), { vm.readCareItems(detail.animalId, detail.id) })
+  }
+  result.value.isNullOrEmpty() -> CarePanel(stringResource(R.string.care_no_instructions))
+  else -> result.value.forEach { CarePanel(it.content) }
  }
 }
 

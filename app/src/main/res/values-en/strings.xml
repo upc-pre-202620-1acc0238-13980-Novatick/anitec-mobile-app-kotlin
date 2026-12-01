@@ -92,4 +92,9 @@
     <string name="clinical_recent_empty">There are no care instructions yet.</string>
     <string name="cl_visit_duplicate">This visit already has a care record. Check the animal profile.</string>
     <string name="cl_visit_unavailable">This visit is no longer available for recording care.</string>
+    <string name="cl_edit_attention">Edit care record</string>
+    <string name="cl_edit_sub">Update the date, reason and description</string>
+    <string name="cl_edit_existing">Recorded components · read only</string>
+    <string name="cl_edit_conflict">The care record changed since you opened it. Open the current version before editing again.</string>
+    <string name="cl_edit_reload">Open current version</string>
 </resources>

@@ -40,6 +40,9 @@ class BasicCareViewModel(
  internal val farmerReadOnly: Boolean get() = role == Role.GANADERO
  internal fun maxDate(): String = maxDateAt(now())
  internal fun today(): String = civilDateAt(now())
+ internal fun canEditAttention(detail: BasicCare): Boolean =
+  clinicalWritesEnabled && detail.version != null && detail.veterinarianId == profileId
+ private var editTarget: BasicCare? = null
 
  private val careItemsState = MutableStateFlow(CareItemsState())
  internal val careItems = careItemsState.asStateFlow()
@@ -136,8 +139,9 @@ class BasicCareViewModel(
   uncertainItems.clear()
  }
 
- fun begin(farmer: String, animal: String, visit: HomeVisit? = null) {
-  if (!canEditForm()) return
+ fun begin(farmer: String, animal: String, visit: HomeVisit? = null, editing: BasicCare? = null) {
+  if (!canEditForm() || (editing != null && (!canEditAttention(editing) || editing.animalId != animal))) return
+  editTarget = editing
   formTicket++
   farmersRequest?.cancel()
   animalsRequest?.cancel()
@@ -146,8 +150,9 @@ class BasicCareViewModel(
   val openedAt = now()
   mutable.value = BasicCareState(
    animalId = animal, farmerId = farmer, visitId = visit?.id,
-   title = visit?.reason?.takeIf { careTitleIssue(it) == null }.orEmpty(),
-   date = minOf(civilDateAt(openedAt), maxDateAt(openedAt)),
+   title = editing?.title ?: visit?.reason?.takeIf { careTitleIssue(it) == null }.orEmpty(),
+   description = editing?.description.orEmpty(),
+   date = editing?.date ?: minOf(civilDateAt(openedAt), maxDateAt(openedAt)),
   )
   if (selectingTarget) loadFarmers()
  }
@@ -232,7 +237,7 @@ class BasicCareViewModel(
 
  fun save() {
   val s = state.value
-  if (!canEditForm() || s.error?.code == "ATTENTION_ALREADY_EXISTS") return
+  if (!canEditForm() || s.error?.code in setOf("ATTENTION_ALREADY_EXISTS", "ATTENTION_VERSION_CONFLICT")) return
   mutable.update { it.copy(attempted = true, validationAttempt = it.validationAttempt + 1, error = null) }
   if (role != Role.VETERINARIO) {
    mutable.update { it.copy(error = AuthFailure(AuthProblem.FORBIDDEN, 403)) }
@@ -244,10 +249,11 @@ class BasicCareViewModel(
   val maxDate = maxDate()
   if (!careInputValid(input, maxDate) || !s.draft.isValid(maxDate)) return
   val ticket = formTicket
+  val editing = editTarget
   mutable.update { it.copy(busy = true) }
   scope.launch {
    try {
-    val result = repo.createCare(s.farmerId, input)
+    val result = if (editing == null) repo.createCare(s.farmerId, input) else repo.editCare(editing, input)
     ensureActive()
     if (ticket == formTicket) mutable.update { it.copy(busy = false, saved = result) }
    } catch (e: CancellationException) {

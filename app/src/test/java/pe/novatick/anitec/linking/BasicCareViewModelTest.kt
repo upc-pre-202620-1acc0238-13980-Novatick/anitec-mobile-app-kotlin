@@ -315,4 +315,33 @@ class BasicCareViewModelTest {
   assertFalse(careItemValid(""))
  }
 
+ @Test fun recentCareLoadsThreeForHomeAndDeduplicatesAcrossPagesInServerOrder() = runTest {
+  var sizeOfPreview = 0
+  val calls = mutableListOf<Pair<Int, Int>>()
+  fun row(id: Int) = RecentCare("animal", "Luna", CareSummary(id.toString(), "QA", "Vet", "2020-02-29", "Care"))
+  val repo = object : Fake() {
+   override val recentCareEnabled = true
+   override suspend fun recentCare(page: Int, size: Int): RecentCarePage {
+    calls += page to size
+    return if (size == 3) RecentCarePage((1..sizeOfPreview).map(::row), false)
+    else if (page == 0) RecentCarePage((1..20).map(::row), true)
+    else RecentCarePage(listOf(row(20), row(21)), false)
+   }
+  }
+  val vm = RecentCareViewModel(repo, StandardTestDispatcher(testScheduler))
+  for (count in listOf(0, 1, 3)) {
+   sizeOfPreview = count
+   vm.preview()
+   advanceUntilIdle()
+   assertEquals(count, vm.preview.value.rows.size)
+  }
+  vm.all(); advanceUntilIdle()
+  vm.more(); advanceUntilIdle()
+  assertEquals((1..21).map(Int::toString), vm.full.value.rows.map { it.summary.id })
+  assertFalse(vm.full.value.hasNext)
+  assertEquals(listOf(0 to 3, 0 to 3, 0 to 3, 0 to 20, 1 to 20), calls)
+  vm.close()
+  assertTrue(vm.full.value.rows.isEmpty())
+ }
+
 }

@@ -26,6 +26,11 @@ interface LinkingRepository {
     suspend fun recentCare(page: Int, size: Int): RecentCarePage =
         throw AuthFailure(AuthProblem.FORBIDDEN, 403)
     val clinicalWritesEnabled: Boolean get() = false
+    suspend fun editCare(
+        original: pe.novatick.anitec.features.livestock.domain.BasicCare,
+        input: pe.novatick.anitec.features.livestock.domain.NewBasicCare,
+    ): pe.novatick.anitec.features.livestock.domain.BasicCare =
+        throw AuthFailure(AuthProblem.FORBIDDEN, 403)
     suspend fun careItems(attentionId: String): List<CareItem> =
         throw AuthFailure(AuthProblem.FORBIDDEN, 403)
     suspend fun addCareItem(attentionId: String, animalId: String, content: String): CareItem =

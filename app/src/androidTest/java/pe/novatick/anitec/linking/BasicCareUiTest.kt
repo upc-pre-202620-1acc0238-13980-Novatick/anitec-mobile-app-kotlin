@@ -293,4 +293,32 @@ class BasicCareUiTest {
   compose.onNodeWithText(context.getString(R.string.cl_text_rejected, 5)).assertDoesNotExist()
  }
 
+ @Test fun ownerOpensFourthRecentInstructionOnlyFromTheFullList() {
+  val fake = Fake()
+  val base = DebugLivestockRepository()
+  val animal = base.animalsForTest()
+  val rows = (1..4).map { index ->
+   RecentCare(animal, "Luna", CareSummary("care-" + index, "Clinical QA " + index, "QA Vet", "2020-02-29", "Summary " + index))
+  }
+  val repo = object : LinkingRepository by fake {
+   override val recentCareEnabled = true
+   override suspend fun recentCare(page: Int, size: Int) = RecentCarePage(rows.take(size), rows.size > size)
+   override suspend fun care(id: String, animalId: String): BasicCare {
+    val row = rows.single { it.summary.id == id && it.animalId == animalId }.summary
+    return BasicCare(row.id, animalId, row.title, "Fourth record details", row.date, DebugLinkingRepository.VET, row.vetName)
+   }
+  }
+  open("en") {
+   val vm = remember { LivestockViewModel(base) }
+   DisposableEffect(vm) { vm.start(); onDispose { vm.close() } }
+   LivestockShell(vm, Profile(base.owner, "qa@example.invalid", "QA", "Owner", Role.GANADERO), {}, repo)
+  }
+  compose.onNodeWithText("Clinical QA 1").performScrollTo().assertIsDisplayed()
+  compose.onNodeWithText("Clinical QA 4").assertDoesNotExist()
+  compose.onNodeWithText(text(R.string.care_view_all)).performScrollTo().performClick()
+  compose.onNodeWithText("Clinical QA 4").performScrollTo().performClick()
+  compose.onNodeWithText("Fourth record details").performScrollTo().assertIsDisplayed()
+  compose.onNodeWithTag("care_edit").assertDoesNotExist()
+ }
+
 }

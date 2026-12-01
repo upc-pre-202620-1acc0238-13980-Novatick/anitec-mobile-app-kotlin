@@ -97,6 +97,26 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   result
  }
 
+ override suspend fun editCare(original: BasicCare, input: NewBasicCare): BasicCare = mapped {
+  val me = role(Role.VETERINARIO)
+  val version = original.version
+  if (!clinicalWritesEnabled || version == null || original.veterinarianId != me.id) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  if (original.animalId != input.animalId || !input.draft.isEmpty || input.visitId != null || !careInputValid(input)) {
+   throw AuthFailure(AuthProblem.SERVER, 400, "VALIDATION_ERROR")
+  }
+  val latest = care(original.id, original.animalId)
+  if (latest.veterinarianId != me.id) throw AuthFailure(AuthProblem.FORBIDDEN, 403)
+  if (latest.version != version) throw AuthFailure(AuthProblem.SERVER, 409, "ATTENTION_VERSION_CONFLICT")
+  checkClinicalIdentity(me)
+  val payload = CareEditRequest(version, input.title, input.description, input.date)
+  val updated = basicCare(requests.execute { expected(api.editCare(it, latest.id, payload)) }, includeClinical = true)
+  checkClinicalIdentity(me)
+  if (updated.id != latest.id || updated.animalId != latest.animalId || updated.veterinarianId != me.id ||
+      updated.version != version + 1 || updated.title != input.title.trim() ||
+      updated.description != input.description || updated.date != input.date) invalid()
+  updated
+ }
+
  override suspend fun careItems(attentionId: String): List<CareItem> = mapped {
   val me = profile() ?: throw AuthFailure(AuthProblem.RELOGIN)
   val target = id(attentionId)

@@ -328,7 +328,29 @@ import pe.novatick.anitec.ui.theme.*
    composable("care/{animal}/{id}") { entry ->
     val animal = entry.arguments?.getString("animal").orEmpty()
     val id = entry.arguments?.getString("id").orEmpty()
-    BasicCareDetail(care, animal, id, s.animal.value, { nav.navigate("care_items/$animal/$it") }) { nav.popBackStack() }
+    BasicCareDetail(care, animal, id, s.animal.value, { nav.navigate("care_items/$animal/$it") },
+     edit = { nav.navigate("care_edit/$animal/$id") }) { nav.popBackStack() }
+   }
+   composable("care_edit/{animal}/{id}") { entry ->
+    val animal = entry.arguments?.getString("animal").orEmpty()
+    val id = entry.arguments?.getString("id").orEmpty()
+    val target = remember(animal, id) {
+     cs.detail?.takeIf { it.id == id && it.animalId == animal && care.canEditAttention(it) }
+    }
+    val owner = s.farmerContext.orEmpty()
+    if (target != null && owner.isNotEmpty()) {
+     BasicCareForm(care, owner, animal, s.animal.value?.takeIf { it.id == animal },
+      back = { nav.popBackStack() }, reconcile = { _, _ -> nav.popBackStack() }, editing = target,
+     ) { _, _ ->
+      vm.readAnimal(owner, animal)
+      care.readHistory(animal)
+      nav.popBackStack()
+     }
+    } else {
+     AnimalPage(stringResource(R.string.cl_edit_attention), { nav.popBackStack() }) {
+      LsNotice(stringResource(R.string.lk_denied), true)
+     }
+    }
    }
    composable("care_items/{animal}/{id}") { entry ->
     val animal = entry.arguments?.getString("animal").orEmpty()
@@ -356,8 +378,10 @@ import pe.novatick.anitec.ui.theme.*
     LaunchedEffect(id, at) {
      if (vs.detail?.id != id) visits.loadDetail(id, VisitDay.current(at))
     }
-    LaunchedEffect(owner, animal) { if (owner != null && animal != null) vm.readAnimal(owner, animal) }
     val context = s.animal.value?.takeIf { it.id == animal && s.farmerContext == owner }
+    LaunchedEffect(owner, animal) {
+     if (owner != null && animal != null && context == null) vm.readAnimal(owner, animal)
+    }
     if (appointment != null && owner != null && animal != null && context != null && care.clinicalWritesEnabled) {
      BasicCareForm(care, owner, animal, context, { nav.popBackStack() },
       reconcile = { _, _ -> nav.popBackStack() }, visit = appointment,

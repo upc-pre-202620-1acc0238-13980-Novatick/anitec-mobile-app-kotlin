@@ -237,4 +237,56 @@ class BasicCareRepositoryTest {
  private fun careItem(id: String, source: String) =
   """{"id":"$id","attentionId":"$care","authorId":"$vet","authorName":"QA Vet","content":"Monitor","createdAt":"2020-02-29T16:00:00.123Z","source":"$source"}"""
 
+ @Test fun ownerReadsPagedRecentCareAndVeterinarianNeverDispatchesIt() = runBlocking {
+  role = Role.GANADERO
+  reply("""{"page":0,"size":3,"hasNext":false,"content":[{"attentionId":"$care","animalId":"$animal","animalName":"Luna","veterinarianId":"$vet","vetName":"QA","title":"Control","attentionDate":"2020-02-29","careCreatedAt":"2020-03-01T00:00:00Z","summary":"Care"}]}""")
+  val page = labRepo.recentCare(0, 3)
+  assertFalse(page.hasNext)
+  assertEquals(animal, page.entries.single().animalId)
+  assertEquals(care, page.entries.single().summary.id)
+  assertEquals("/api/v1/attentions/recent-care?page=0&size=3", server.takeRequest().path)
+  role = Role.VETERINARIO
+  val rejected = runCatching { labRepo.recentCare(0, 3) }.exceptionOrNull() as AuthFailure
+  assertEquals(403, rejected.status)
+  assertEquals(1, server.requestCount)
+ }
+
+ @Test fun visitRegistrationSendsRealVisitIdOnceAndKeepsDuplicateFailure() = runBlocking {
+  scope()
+  reply(detail(), 201)
+  val visit = input.copy(visitId = farm)
+  assertEquals(care, labRepo.createCare(owner, visit).id)
+  repeat(2) { assertEquals("GET", server.takeRequest().method) }
+  val post = server.takeRequest()
+  assertEquals("POST", post.method)
+  assertEquals(farm, com.google.gson.JsonParser.parseString(post.body.readUtf8()).asJsonObject["visitId"].asString)
+  scope()
+  server.enqueue(MockResponse().setResponseCode(409))
+  assertEquals(409, (runCatching { labRepo.createCare(owner, visit) }.exceptionOrNull() as AuthFailure).status)
+  assertEquals(6, server.requestCount)
+ }
+
+ @Test fun versionedEditUsesOnlyGeneralFieldsAndRejectsStaleSnapshots() = runBlocking {
+  val original = BasicCare(care, animal, "Old", "Old", "2020-02-28", vet, "QA Vet", version = 3)
+  val latest = detail().dropLast(1)
+  reply(latest + ",\"version\":3}")
+  reply(latest + ",\"version\":4}")
+  val edited = labRepo.editCare(original, input)
+  assertEquals(4L, edited.version)
+  assertEquals("GET", server.takeRequest().method)
+  val write = server.takeRequest()
+  assertEquals("PUT", write.method)
+  assertEquals("/api/v1/attentions/$care", write.path)
+  val body = com.google.gson.JsonParser.parseString(write.body.readUtf8()).asJsonObject
+  assertEquals(setOf("title", "description", "attentionDate", "expectedVersion"), body.keySet())
+  assertEquals(3, body["expectedVersion"].asInt)
+  reply(latest + ",\"version\":4}")
+  val conflict = runCatching { labRepo.editCare(original, input) }.exceptionOrNull() as AuthFailure
+  assertEquals("ATTENTION_VERSION_CONFLICT", conflict.code)
+  assertEquals(3, server.requestCount)
+  role = Role.GANADERO
+  assertEquals(403, (runCatching { labRepo.editCare(original, input) }.exceptionOrNull() as AuthFailure).status)
+  assertEquals(3, server.requestCount)
+ }
+
 }

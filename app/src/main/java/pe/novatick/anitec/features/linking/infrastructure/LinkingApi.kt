@@ -21,6 +21,8 @@ interface LinkingApi {
  @GET("animals/{animalId}/medical-history")
  suspend fun medicalHistory(@Header("Authorization") jwt: String, @Path("animalId") animalId: String): Response<Envelope<List<BasicCareDto>>>
  @GET("attentions/{id}") suspend fun care(@Header("Authorization") jwt:String,@Path("id") id:String):Response<Envelope<BasicCareDto>>
+ @PUT("attentions/{id}")
+ suspend fun editCare(@Header("Authorization") jwt: String, @Path("id") id: String, @Body input: CareEditRequest): Response<Envelope<BasicCareDto>>
  @GET("attentions/{id}/care-items")
  suspend fun careItems(@Header("Authorization") jwt: String, @Path("id") id: String): Response<Envelope<List<CareItemDto>>>
  @POST("attentions/{id}/care-items")
@@ -50,6 +52,7 @@ interface LinkingApi {
 )
 @Keep data class TreatmentRequest(val name: String, val description: String, val appliedDate: String)
 @Keep data class VaccinationRequest(val name: String, val appliedDate: String, val observations: String?)
+@Keep data class CareEditRequest(val expectedVersion: Long, val title: String, val description: String, val attentionDate: String)
 @Keep data class CareItemRequest(val content: String)
 @Keep data class CareItemDto(
  val id: String?, val attentionId: String?, val content: String?, val authorId: String?,
