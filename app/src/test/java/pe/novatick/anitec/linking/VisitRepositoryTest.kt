@@ -7,6 +7,8 @@ import org.junit.Assert.*
 import pe.novatick.anitec.core.network.AuthorizedRequests
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.auth.infrastructure.Envelope
+import pe.novatick.anitec.features.linking.domain.HomeVisit
+import pe.novatick.anitec.features.linking.domain.VisitDay
 import pe.novatick.anitec.features.linking.infrastructure.*
 import pe.novatick.anitec.features.livestock.infrastructure.LivestockApi
 import retrofit2.*
@@ -25,4 +27,35 @@ class VisitRepositoryTest {
  @Test fun unlinkedFarmerCannotDispatchPost()=runBlocking{reply("""{"activeLinksCount":0,"farmers":[]}""");try{repo.scheduleVisit(owner,animal,at,"Control");fail()}catch(e:AuthFailure){assertEquals(403,e.status)};assertEquals(1,server.requestCount)}
  @Test fun serverFailureIsNotRetried()=runBlocking{scope();server.enqueue(MockResponse().setResponseCode(503));try{repo.scheduleVisit(owner,animal,at,"Control");fail()}catch(e:AuthFailure){assertEquals(503,e.status)};assertEquals(3,server.requestCount)}
  @Test fun malformedSuccessDoesNotPretendPersistenceOrRetry()=runBlocking{scope();server.enqueue(MockResponse().setResponseCode(201).setHeader("Content-Type","application/json").setBody("""{"success":true,"data":${response("bad-id")}}"""));try{repo.scheduleVisit(owner,animal,at,"Control");fail()}catch(e:AuthFailure){assertEquals(AuthProblem.INVALID_RESPONSE,e.problem)};assertEquals(3,server.requestCount)}
+
+ @Test fun rescheduleSendsOnlyUtcInstantAndKeepsVisitIdentity() {
+  runBlocking {
+   val source = HomeVisit(visit, "Luna", "Owner", 0, "PROGRAMADA", "Control", animal, owner)
+   val next = java.time.Instant.parse(at).toEpochMilli()
+   reply(response())
+   assertEquals(source.copy(time = next), repo.rescheduleVisit(source, next))
+   val request = server.takeRequest()
+   assertEquals("PATCH", request.method)
+   assertEquals("/api/v1/visits/$visit/schedule", request.path)
+   assertEquals("""{"scheduledAt":"$at"}""", request.body.readUtf8())
+   server.enqueue(MockResponse().setResponseCode(409))
+   val conflict = runCatching { repo.rescheduleVisit(source, next) }.exceptionOrNull() as AuthFailure
+   assertEquals(409, conflict.status)
+   assertEquals(2, server.requestCount)
+   role = Role.GANADERO
+   val forbidden = runCatching { repo.rescheduleVisit(source, next) }.exceptionOrNull() as AuthFailure
+   assertEquals(403, forbidden.status)
+   assertEquals(2, server.requestCount)
+  }
+ }
+
+ @Test fun agendaPreservesNullableAttentionIdOnlyForCompletedVisit() = runBlocking {
+  val attention = "90000000-0000-4000-8000-000000000001"
+  val next = java.time.Instant.parse(at).toEpochMilli()
+  val completed = response().dropLast(1).replace("PROGRAMADA", "COMPLETADA") + ""","farmerName":"Owner""""
+  reply("""[${completed},"attentionId":"$attention"}]""")
+  assertEquals(attention, repo.todayVisits(VisitDay(next, next+1000)).single().attentionId)
+  reply("[$completed}]")
+  assertNull(repo.todayVisits(VisitDay(next, next+1000)).single().attentionId)
+ }
 }

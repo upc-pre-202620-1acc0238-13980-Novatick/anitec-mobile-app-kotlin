@@ -29,6 +29,8 @@ interface LinkingApi {
  suspend fun addCareItem(@Header("Authorization") jwt: String, @Path("id") id: String, @Body input: CareItemRequest): Response<Envelope<CareItemDto>>
  @GET("visits/upcoming") suspend fun upcomingVisits(@Header("Authorization") jwt:String):Response<Envelope<List<FarmerVisitDto>>>
  @POST("visits/schedule") suspend fun scheduleVisit(@Header("Authorization") jwt:String,@Body request:ScheduleVisitRequest):Response<Envelope<ScheduledVisitDto>>
+ @PATCH("visits/{id}/schedule")
+ suspend fun rescheduleVisit(@Header("Authorization") jwt: String, @Path("id") id: String, @Body request: RescheduleVisitRequest): Response<Envelope<ScheduledVisitDto>>
  @GET("visits") suspend fun visits(@Header("Authorization") jwt: String,@Query("from") from: String,@Query("to") to: String): Response<Envelope<List<HomeVisitDto>>>
  @GET("vet-links") suspend fun links(@Header("Authorization") jwt: String): Response<Envelope<LinksDto>>
  @POST("invitations") suspend fun invite(@Header("Authorization") jwt: String,@Header("Accept-Language") language: String,@Body body: InviteRequest): Response<Envelope<InvitationDto>>
@@ -68,6 +70,7 @@ interface LinkingApi {
 @Keep data class CareVaccinationDto(val name: String?, val date: String?, val observations: String? = null)
 @Keep data class CareInstructionsDto(val content: String?, val authorName: String?, val updatedAt: String?)
 @Keep data class FarmerVisitDto(val id:String?,val animalId:String?,val animalName:String?,val animalCode:String?,val farmerName:String?,val vetName:String?,val type:String?,val scheduledAt:String?,val status:String?,val reason:String?)
-@Keep data class HomeVisitDto(val id:String?,val animalId:String?,val animalName:String?,val farmerId:String?,val farmerName:String?,val type:String?,val scheduledAt:String?,val status:String?,val reason:String?)
+@Keep data class HomeVisitDto(val id:String?,val animalId:String?,val animalName:String?,val farmerId:String?,val farmerName:String?,val type:String?,val scheduledAt:String?,val status:String?,val reason:String?,val attentionId:String?=null)
+@Keep data class RescheduleVisitRequest(val scheduledAt: String)
 @Keep data class ScheduleVisitRequest(val animalId:String,val scheduledAt:String,val reason:String)
 @Keep data class ScheduledVisitDto(val id:String?,val animalId:String?,val farmerId:String?,val type:String?,val scheduledAt:String?,val status:String?,val reason:String?)
