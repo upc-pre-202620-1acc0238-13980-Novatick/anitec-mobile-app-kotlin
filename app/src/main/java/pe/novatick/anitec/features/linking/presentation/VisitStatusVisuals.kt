@@ -4,18 +4,16 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.linking.domain.*
-import pe.novatick.anitec.features.livestock.presentation.LsText
 
 // Re-evaluate on arrival at a scheduled instant and on clock changes while a future visit is visible.
 @Composable
@@ -38,25 +36,23 @@ internal fun rememberVisitClock(appointments: List<HomeVisit>): Long {
  return now
 }
 
-internal data class VisitStatusStyle(val label: Int, val icon: Int, val foreground: Color, val background: Color)
+internal data class VisitStatusStyle(val label: Int, val dot: Color, val halo: Color)
 
 internal fun VisitDisplayStatus.style(): VisitStatusStyle = when (this) {
- VisitDisplayStatus.SCHEDULED -> VisitStatusStyle(R.string.lk_visit_scheduled, R.drawable.ic_clock, Color(0xFF7A4900), Color(0xFFFFF1D6))
- VisitDisplayStatus.COMPLETED -> VisitStatusStyle(R.string.lk_visit_completed, R.drawable.visit_check, Color(0xFF13663F), Color(0xFFE3F5E9))
- VisitDisplayStatus.OVERDUE -> VisitStatusStyle(R.string.vis_overdue, R.drawable.ic_warning, Color(0xFF96343A), Color(0xFFFFE8E8))
- VisitDisplayStatus.CANCELLED -> VisitStatusStyle(R.string.lk_visit_cancelled, R.drawable.ic_warning, Color(0xFF4F5967), Color(0xFFEDF0F4))
- VisitDisplayStatus.UNKNOWN -> VisitStatusStyle(R.string.vis_status_unavailable, R.drawable.ic_warning, Color(0xFF4F5967), Color(0xFFEDF0F4))
+ VisitDisplayStatus.SCHEDULED -> VisitStatusStyle(R.string.vis_pending, Color(0xFFE8CF32), Color(0xFFFFFBE6))
+ VisitDisplayStatus.COMPLETED -> VisitStatusStyle(R.string.lk_visit_completed, Color(0xFF10B981), Color(0xFFE7F7EF))
+ VisitDisplayStatus.OVERDUE -> VisitStatusStyle(R.string.vis_overdue, Color(0xFFEF5350), Color(0xFFFDEEEE))
+ VisitDisplayStatus.CANCELLED -> VisitStatusStyle(R.string.lk_visit_cancelled, Color(0xFF697888), Color(0xFFF1F3F5))
+ VisitDisplayStatus.UNKNOWN -> VisitStatusStyle(R.string.vis_status_unavailable, Color(0xFF697888), Color(0xFFF1F3F5))
 }
 
 @Composable
-internal fun VisitStatusBadge(state: VisitDisplayStatus) {
+internal fun VisitStatusDot(state: VisitDisplayStatus) {
  val style = state.style()
- Row(
-  Modifier.background(style.background, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
-  verticalAlignment = Alignment.CenterVertically,
-  horizontalArrangement = Arrangement.spacedBy(4.dp),
- ) {
-  Icon(painterResource(style.icon), null, Modifier.size(12.dp), tint = style.foreground)
-  LsText(stringResource(style.label), size = 10, bold = true, color = style.foreground)
- }
+ val label = stringResource(style.label)
+ Box(
+  Modifier.size(15.dp)
+   .background(style.halo, CircleShape).padding(4.dp).background(style.dot, CircleShape)
+   .semantics { stateDescription = label },
+ )
 }

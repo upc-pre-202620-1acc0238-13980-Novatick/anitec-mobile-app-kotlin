@@ -41,6 +41,8 @@ interface LinkingRepository {
     suspend fun care(id:String,animalId:String):pe.novatick.anitec.features.livestock.domain.BasicCare = throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)
     suspend fun upcomingVisits(): List<FarmerVisit> = throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)
     suspend fun scheduleVisit(farmerId:String,animalId:String,scheduledAt:String,reason:String):String = throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)
+    suspend fun rescheduleVisit(visit: HomeVisit, scheduledAt: Long): HomeVisit =
+        throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)
     suspend fun todayVisits(day: VisitDay): List<HomeVisit> = throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)
     suspend fun observations(farmerId: String,animalId: String): List<pe.novatick.anitec.features.livestock.domain.AnimalObservation> = throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)
     suspend fun farms(farmerId: String): List<pe.novatick.anitec.features.livestock.domain.Farm> = throw pe.novatick.anitec.features.auth.domain.AuthFailure(pe.novatick.anitec.features.auth.domain.AuthProblem.FORBIDDEN)

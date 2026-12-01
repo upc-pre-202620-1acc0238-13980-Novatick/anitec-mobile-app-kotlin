@@ -28,7 +28,7 @@ class LinkingUiTest {
      when(screen){"invite"->InviteVetScreen(vm){};"vets"->RancherLinksScreen(vm){};"farmers"->VeterinarianFarmersScreen(vm,{},{})
       "home"->VeterinaryHome(vm,Profile(DebugLinkingRepository.VET,"qa@example.invalid","María","López",Role.VETERINARIO),{},{},{})
       "observations"->LinkedObservationsScreen(vm,DebugLinkingRepository.FARMER,"60000000-0000-4000-8000-000000000001"){}
-      "account"->pe.novatick.anitec.ui.screens.home.RancherProfileScreen("María Alejandra López de la Cruz y Fernández","qa@example.invalid",androidx.compose.ui.res.stringResource(pe.novatick.anitec.R.string.lk_veterinarian_role))
+      "account"->pe.novatick.anitec.features.account.presentation.RancherProfileScreen("María Alejandra López de la Cruz y Fernández","qa@example.invalid",androidx.compose.ui.res.stringResource(pe.novatick.anitec.R.string.lk_veterinarian_role))
       "detail"->LinkedFarmerDetailScreen(vm,DebugLinkingRepository.FARMER,{},{});else->VeterinarianInvitationsScreen(vm){}}
     }
    }

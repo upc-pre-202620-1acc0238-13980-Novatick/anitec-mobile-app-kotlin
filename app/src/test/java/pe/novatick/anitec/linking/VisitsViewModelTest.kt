@@ -77,4 +77,34 @@ class VisitsViewModelTest {
   assertEquals(1L, vm.state.value.revision)
   vm.close()
  }
+ @Test fun uncertainRescheduleReconcilesByRealIdAndInstantWithoutRepeatingPatch() = runTest {
+  val source = HomeVisit("linked", "Luna", "QA", -1, "PROGRAMADA", "QA", "animal", "owner")
+  val repo = object : Fake() {
+   override suspend fun rescheduleVisit(visit: HomeVisit, scheduledAt: Long): HomeVisit {
+    calls++
+    visits[0] = visit.copy(time = scheduledAt)
+    throw AuthFailure(AuthProblem.NETWORK)
+   }
+  }
+  repo.visits.add(source)
+  val vm = vm(repo, StandardTestDispatcher(testScheduler))
+  vm.select(source)
+  assertFalse(vm.canReschedule())
+  vm.loadDetail(source.id, VisitDay.current(source.time, TimeZone.getTimeZone("UTC")))
+  advanceUntilIdle()
+  vm.beginReschedule()
+  vm.rescheduleDate("2099-01-02")
+  vm.rescheduleTime("10:30")
+  vm.saveReschedule()
+  advanceUntilIdle()
+  assertTrue(vm.state.value.reschedule.uncertain)
+  vm.saveReschedule()
+  vm.checkReschedule()
+  advanceUntilIdle()
+  assertEquals(1, repo.calls)
+  assertEquals(repo.visits.single(), vm.state.value.reschedule.confirmed)
+  assertEquals(repo.visits.single(), vm.state.value.agenda.value?.single())
+  assertEquals(1L, vm.state.value.revision)
+  vm.close()
+ }
 }

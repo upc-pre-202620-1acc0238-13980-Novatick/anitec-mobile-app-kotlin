@@ -1,6 +1,5 @@
 <resources>
-    <string name="alpha_lab">Alpha interna · Laboratorio local</string>
-    <string name="alpha_staging">Alpha interna · Staging (acceso restringido)</string>
+    <string name="alpha_lab">Laboratorio local</string>
     <string name="alpha_rancher_only">Esta Alpha incluye los módulos del ganadero. El módulo veterinario aún no está integrado.</string>
     <string name="alpha_logout">Cerrar sesión</string>
 </resources>

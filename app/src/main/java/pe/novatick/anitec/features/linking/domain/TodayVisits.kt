@@ -14,7 +14,7 @@ data class VisitDay(val start: Long,val end: Long) {
   }
  }
 }
-data class HomeVisit(val id: String,val animal: String?,val farmer: String,val time: Long,val status: String,val reason: String?,val animalId:String?=null,val farmerId:String?=null,val type:String="VISITA")
+data class HomeVisit(val id: String,val animal: String?,val farmer: String,val time: Long,val status: String,val reason: String?,val animalId:String?=null,val farmerId:String?=null,val type:String="VISITA",val attentionId:String?=null)
 
 internal enum class VisitDisplayStatus { SCHEDULED, COMPLETED, OVERDUE, CANCELLED, UNKNOWN }
 
@@ -26,4 +26,4 @@ internal fun HomeVisit.displayStatus(now: Long): VisitDisplayStatus = when (stat
 }
 
 internal fun HomeVisit.hasCareRegistrationContext(): Boolean =
- status == "PROGRAMADA" && animalId != null && farmerId != null
+ status == "PROGRAMADA" && animalId != null && farmerId != null && attentionId == null

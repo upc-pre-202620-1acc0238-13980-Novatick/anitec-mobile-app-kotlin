@@ -10,9 +10,19 @@ data class VisitFormState(val owner:String?=null,val animal:String?=null,val fix
  val farmers:LinkRead<List<LinkedFarmer>> = LinkRead(),val animals:LinkRead<List<AnimalSummary>> = LinkRead(),
  val reason:String="",val date:String="",val time:String="",val attempted:Boolean=false,val busy:Boolean=false,
  val uncertain:Boolean=false,val error:AuthFailure?=null,val confirmed:String?=null,val checked:Boolean=false)
+data class VisitRescheduleState(
+ val visit: HomeVisit? = null,
+ val date: String = "",
+ val time: String = "",
+ val busy: Boolean = false,
+ val uncertain: Boolean = false,
+ val error: AuthFailure? = null,
+ val confirmed: HomeVisit? = null,
+)
 data class VisitsState(val day:VisitDay=VisitDay.current(),val agenda:LinkRead<List<HomeVisit>> = LinkRead(),
  val detail:HomeVisit?=null,val detailLoading:Boolean=false,val detailError:AuthFailure?=null,
- val detailVerified: Boolean = false, val form:VisitFormState=VisitFormState(),val revision:Long=0)
+ val detailVerified: Boolean = false, val form:VisitFormState=VisitFormState(),val revision:Long=0,
+ val reschedule: VisitRescheduleState = VisitRescheduleState())
 /** Authenticated composition owns this state; cancellation never preserves a previous user's visit data. */
 class VisitsViewModel(private val repo:LinkingRepository,private val role:Role,dispatcher:CoroutineDispatcher=Dispatchers.Main.immediate,
  private val now:()->Long=System::currentTimeMillis,private val zone:()->TimeZone=TimeZone::getDefault) {
@@ -54,6 +64,93 @@ class VisitsViewModel(private val repo:LinkingRepository,private val role:Role,d
   mutable.update { it.copy(revision = it.revision + 1) }
   load(state.value.day)
   loadDetail(visit.id, VisitDay.current(visit.time))
+ }
+ internal fun canReschedule(state: VisitsState = mutable.value, instant: Long = now()): Boolean =
+  allowed() && state.detailVerified && state.detail?.let {
+   it.displayStatus(instant) == VisitDisplayStatus.OVERDUE && it.hasCareRegistrationContext()
+  } == true
+
+ fun beginReschedule() {
+  if (canReschedule() && mutable.value.reschedule.visit == null)
+   mutable.update { it.copy(reschedule = VisitRescheduleState(visit = it.detail)) }
+ }
+
+ fun rescheduleDate(value: String) = editReschedule { it.copy(date = value) }
+ fun rescheduleTime(value: String) = editReschedule { it.copy(time = value) }
+
+ private fun editReschedule(change: (VisitRescheduleState) -> VisitRescheduleState) {
+  if (!allowed()) return
+  mutable.update {
+   if (it.reschedule.busy || it.reschedule.uncertain || it.reschedule.confirmed != null) it
+   else it.copy(reschedule = change(it.reschedule).copy(error = null))
+  }
+ }
+
+ fun closeReschedule(): Boolean {
+  if (mutable.value.reschedule.busy || mutable.value.reschedule.uncertain) return false
+  mutable.update { it.copy(reschedule = VisitRescheduleState()) }
+  return true
+ }
+
+ fun saveReschedule() {
+  val current = mutable.value
+  val form = current.reschedule
+  val visit = form.visit ?: return
+  if (form.busy || form.uncertain || form.confirmed != null || !canReschedule(current) ||
+   current.detail?.id != visit.id || current.detail.time != visit.time) return
+  val scheduled = visitLocalMillis(form.date, form.time, zone())
+  if (scheduled == null || scheduled <= now()) {
+   mutable.update { it.copy(reschedule = form.copy(error = AuthFailure(AuthProblem.SERVER, 400, "INVALID_DATE"))) }
+   return
+  }
+  mutable.update { it.copy(reschedule = form.copy(busy = true, error = null)) }
+  scope.launch {
+   val result = read { repo.rescheduleVisit(visit, scheduled) }
+   ensureActive()
+   result.value?.let { confirmReschedule(it); return@launch }
+   val error = result.error ?: AuthFailure(AuthProblem.INVALID_RESPONSE)
+   val uncertain = error.problem in setOf(AuthProblem.NETWORK, AuthProblem.INVALID_RESPONSE) || error.status >= 500
+   mutable.update { it.copy(reschedule = form.copy(uncertain = uncertain, error = error)) }
+   if (error.status in setOf(403, 404, 409)) {
+    load()
+    loadDetail(visit.id, VisitDay.current(visit.time, zone()))
+   }
+  }
+ }
+
+ fun checkReschedule() {
+  val form = mutable.value.reschedule
+  val visit = form.visit ?: return
+  if (!allowed() || !form.uncertain || form.busy) return
+  val scheduled = visitLocalMillis(form.date, form.time, zone()) ?: return
+  mutable.update { it.copy(reschedule = form.copy(busy = true, error = null)) }
+  scope.launch {
+   val result = read { repo.todayVisits(VisitDay.current(scheduled, zone())) }
+   ensureActive()
+   val confirmed = result.value?.firstOrNull { it.id == visit.id && it.time == scheduled }
+   if (confirmed != null) {
+    confirmReschedule(confirmed)
+   } else {
+    val error = result.error
+    mutable.update { it.copy(reschedule = form.copy(
+     uncertain = error != null,
+     error = error ?: AuthFailure(AuthProblem.SERVER, 409, "INVALID_STATE_TRANSITION"),
+    )) }
+    if (error == null) {
+     load()
+     loadDetail(visit.id, VisitDay.current(visit.time, zone()))
+    }
+   }
+  }
+ }
+
+ private fun confirmReschedule(visit: HomeVisit) {
+  detailTicket++
+  mutable.update { it.copy(
+   detail = visit, detailLoading = false, detailError = null, detailVerified = true,
+   revision = it.revision + 1, reschedule = VisitRescheduleState(confirmed = visit),
+  ) }
+  load(VisitDay.current(visit.time, zone()))
  }
  fun begin(owner:String?=null,animal:String?=null){if(!allowed() || state.value.form.busy || state.value.form.uncertain)return
   val ticket=++formTicket;animalTicket++;mutable.update{it.copy(form=VisitFormState(owner=owner,animal=animal,fixed=owner!=null && animal!=null,farmers=LinkRead(loading=true)))}

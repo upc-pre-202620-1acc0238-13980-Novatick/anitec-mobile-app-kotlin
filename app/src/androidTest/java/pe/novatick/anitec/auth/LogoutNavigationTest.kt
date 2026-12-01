@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
-import pe.novatick.anitec.AniTecAppNavigation
+import pe.novatick.anitec.navigation.AniTecAppNavigation
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.auth.presentation.AuthViewModel
 import pe.novatick.anitec.ui.theme.AniTecTheme

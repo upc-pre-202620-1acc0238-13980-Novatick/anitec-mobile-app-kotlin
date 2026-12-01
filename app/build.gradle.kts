@@ -13,8 +13,8 @@ android {
         applicationId = "pe.novatick.anitec"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -29,24 +29,25 @@ android {
             initWith(getByName("debug"))
             isDefault = true
             applicationIdSuffix = ".alpha.linking"
-            versionNameSuffix = "-tb2-evaluation"
             buildConfigField("String", "API_BASE_URL", "\"https://anitec-staging.onrender.com/api/v1/\"")
-            buildConfigField("String", "API_ENVIRONMENT", "\"STAGING\"")
+            buildConfigField("String", "API_ENVIRONMENT", "\"ACADEMIC\"")
         }
         create("labAlpha") {
             initWith(getByName("debug"))
             isDefault = false
             applicationIdSuffix = ".alpha.lab"
-            versionNameSuffix = "-alpha-lab-rc1"
+            versionNameSuffix = "-lab"
             buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:18080/api/v1/\"")
             buildConfigField("String", "API_ENVIRONMENT", "\"LAB\"")
         }
         release {
+            // Keep the installed debug package and its QA data alongside the signed distribution.
+            applicationIdSuffix = ".tf"
             buildConfigField("String", "API_BASE_URL", "\"https://anitec-staging.onrender.com/api/v1/\"")
-            buildConfigField("String", "API_ENVIRONMENT", "\"STAGING\"")
+            buildConfigField("String", "API_ENVIRONMENT", "\"ACADEMIC\"")
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // Package-scoped R8 changes Kotlin's class visibility and crashes at startup on API 34.
+                enable = false
             }
         }
     }

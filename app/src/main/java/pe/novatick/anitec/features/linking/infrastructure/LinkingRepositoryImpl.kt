@@ -1,6 +1,5 @@
 package pe.novatick.anitec.features.linking.infrastructure
 import kotlinx.coroutines.CancellationException
-import pe.novatick.anitec.BuildConfig
 import pe.novatick.anitec.core.network.AuthorizedRequests
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.*
@@ -13,7 +12,7 @@ import java.text.ParsePosition
 import java.util.Locale
 
 class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: AuthorizedRequests,private val livestock: LivestockApi?=null,
- override val clinicalWritesEnabled: Boolean = BuildConfig.API_ENVIRONMENT == "LAB",
+ override val clinicalWritesEnabled: Boolean = true,
  private val profile: ()->Profile?) : LinkingRepository {
  private fun invalid(): Nothing=throw AuthFailure(AuthProblem.INVALID_RESPONSE)
  private fun id(s: String?): String=s?.takeIf {runCatching {UUID.fromString(it).toString()==it.lowercase()}.getOrDefault(false)} ?: invalid()
@@ -211,7 +210,8 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   val result=requests.execute {expected(api.visits(it,day.utc(day.start),day.utc(day.end)))}.map {d->
    id(d.animalId);id(d.farmerId)
    if(d.type !in listOf("VISITA","CONTROL") || d.status !in listOf("PROGRAMADA","COMPLETADA","CANCELADA"))invalid()
-   HomeVisit(id(d.id),d.animalName,text(d.farmerName),visitInstant(d.scheduledAt),d.status!!,d.reason,id(d.animalId),id(d.farmerId),d.type!!)
+   if(d.attentionId != null && d.status != "COMPLETADA")invalid()
+   HomeVisit(id(d.id),d.animalName,text(d.farmerName),visitInstant(d.scheduledAt),d.status!!,d.reason,id(d.animalId),id(d.farmerId),d.type!!,d.attentionId?.let(::id))
   }
   if(result.map {it.id}.distinct().size!=result.size)invalid()
   result.filter {day.contains(it.time)}.sortedBy {it.time}
@@ -244,6 +244,23 @@ class LinkingRepositoryImpl(private val api: LinkingApi,private val requests: Au
   val d=requests.execute{expected(api.scheduleVisit(it,ScheduleVisitRequest(id(animalId),scheduledAt,reason)),201)}
   if(id(d.animalId)!=animalId || id(d.farmerId)!=farmerId || d.type!="VISITA" || d.status!="PROGRAMADA" || date(d.scheduledAt)!=scheduledAt || d.reason!=reason)invalid()
   id(d.id)
+ }
+ override suspend fun rescheduleVisit(visit: HomeVisit, scheduledAt: Long): HomeVisit = mapped {
+  val me = role(Role.VETERINARIO)
+  val now = System.currentTimeMillis()
+  val target = id(visit.id)
+  if (visit.displayStatus(now) != VisitDisplayStatus.OVERDUE || !visit.hasCareRegistrationContext())
+   throw AuthFailure(AuthProblem.SERVER, 409, "INVALID_STATE_TRANSITION")
+  if (scheduledAt <= now || scheduledAt % 1000L != 0L)
+   throw AuthFailure(AuthProblem.SERVER, 400, "INVALID_DATE")
+  val request = RescheduleVisitRequest(VisitDay.current(scheduledAt).utc(scheduledAt))
+  val result = requests.execute { expected(api.rescheduleVisit(it, target, request)) }
+  val current = profile()
+  if (current?.id != me.id || current.role != me.role) throw AuthFailure(AuthProblem.RELOGIN)
+  if (id(result.id) != target || id(result.animalId) != visit.animalId || id(result.farmerId) != visit.farmerId ||
+   result.type != visit.type || result.reason != visit.reason || result.status != "PROGRAMADA" ||
+   visitInstant(result.scheduledAt) != scheduledAt) invalid()
+  visit.copy(time = scheduledAt)
  }
  override suspend fun observations(farmerId: String,animalId: String)=mapped {
   animal(farmerId,animalId) // Fresh link and selected-farmer animal scope before reading history.

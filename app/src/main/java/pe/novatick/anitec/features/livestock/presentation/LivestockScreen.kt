@@ -23,7 +23,7 @@ import pe.novatick.anitec.features.livestock.domain.*
 import pe.novatick.anitec.ui.theme.*
 import pe.novatick.anitec.ui.components.*
 import pe.novatick.anitec.ui.navigation.RancherTab
-import pe.novatick.anitec.ui.screens.home.RancherProfileScreen
+import pe.novatick.anitec.features.account.presentation.RancherProfileScreen
 import pe.novatick.anitec.features.linking.presentation.*
 
 @Composable fun LivestockShell(vm: LivestockViewModel,profile: Profile,onLogout: ()->Unit,linking: pe.novatick.anitec.features.linking.domain.LinkingRepository?=null) {
@@ -51,9 +51,7 @@ import pe.novatick.anitec.features.linking.presentation.*
             if(state.registering || state.mutation.busy || obs.busy) return@RancherBottomBar
             nav.navigate(when(value) { RancherTab.HOME->"home";RancherTab.CATTLE->"cattle";RancherTab.PROFILE->"profile";RancherTab.VETS->"vets" }) { launchSingleTop=true;popUpTo("home") }
         }}) { padding -> Box(Modifier.padding(padding).consumeWindowInsets(padding)) { NavHost(nav,startDestination="home") {
-            composable("home") { pe.novatick.anitec.RancherHomeScreen(onNavigateToCattle={nav.navigate("cattle")},onNavigateToLinkedVets={nav.navigate("vets")},
-                onNavigateToRegisterAnimal={},onNavigateToInviteVets={nav.navigate("invite_vet")},onNavigateToVisits={},onNavigateToVisitDetail={},onNavigateToIndicationDetail={},
-                profileName=profile.name,profileInitials=livestockInitials(profile.name,profile.lastName),
+            composable("home") { RancherHomeScreen(profileName=profile.name,profileInitials=livestockInitials(profile.name,profile.lastName),
                 livestockContent={ LivestockHomeSummary(state.capacity,onInvite={nav.navigate("invite_vet")},onRegister={vm.beginAnimal();nav.navigate("animal_register")},onRetry=vm::refreshFoundation,
                     visitsContent=visits?.let{model->{ FarmerUpcomingHome(model,{nav.navigate("farmer_visits")},selectVisit) }},
                     recentContent=recent?.let{model->{ RecentCareHome(model,{model.refresh();nav.navigate("recent_care")},openRecent) }}) {nav.navigate("cattle")} }) }

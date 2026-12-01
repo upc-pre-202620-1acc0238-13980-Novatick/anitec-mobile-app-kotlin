@@ -18,6 +18,10 @@
     <string name="vis_private_agenda">The visit will be saved in your veterinary agenda.</string>
     <string name="vis_save">Save visit</string>
     <string name="vis_save_short">Save</string>
+    <string name="vis_reschedule">Reschedule visit</string>
+    <string name="vis_reschedule_uncertain">The new time could not be confirmed. Check the agenda before trying again.</string>
+    <string name="vis_reschedule_conflict">The visit changed or the new time could not be confirmed. The agenda was refreshed.</string>
+    <string name="vis_view_attention">View care record</string>
     <string name="vis_saving">Saving visit…</string>
     <string name="vis_saved">Visit scheduled.</string>
     <string name="vis_read_error">Could not load visits. Retry when connected.</string>

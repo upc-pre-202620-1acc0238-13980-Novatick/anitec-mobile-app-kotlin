@@ -284,7 +284,7 @@ import pe.novatick.anitec.ui.theme.*
  val tab=when{route=="home" || route=="care_create"->VeterinarianTab.HOME;route=="profile"->VeterinarianTab.PROFILE;route=="agenda" || route=="schedule" || route?.startsWith("visit/")==true || route?.startsWith("visit_care/")==true->VeterinarianTab.AGENDA;else->VeterinarianTab.RANCHERS}
  val s by vm.state.collectAsState()
  val labels=mapOf(VeterinarianTab.HOME to stringResource(R.string.lk_home),VeterinarianTab.AGENDA to stringResource(R.string.lk_agenda),VeterinarianTab.RANCHERS to stringResource(R.string.lk_farmers),VeterinarianTab.PROFILE to stringResource(R.string.lk_profile))
- val blocked=s.busy || vs.form.busy || vs.form.uncertain || cs.busy || items.adding
+ val blocked=s.busy || vs.form.busy || vs.form.uncertain || vs.reschedule.busy || vs.reschedule.uncertain || cs.busy || items.adding
  val schedule:()->Unit={visits.begin();nav.navigate("schedule"){launchSingleTop=true}}
  val select:(HomeVisit)->Unit={visits.select(it);nav.navigate("visit/${it.id}/${it.time}")}
  Scaffold(containerColor=Color.White,bottomBar={VeterinarianBottomBar(tab,{selected->if(!blocked)nav.navigate(when(selected){VeterinarianTab.HOME->"home";VeterinarianTab.PROFILE->"profile";VeterinarianTab.AGENDA->"agenda";else->"farmers"}){launchSingleTop=true;popUpTo("home")}},labels)}){padding->Box(Modifier.padding(padding).consumeWindowInsets(padding)){
@@ -358,7 +358,7 @@ import pe.novatick.anitec.ui.theme.*
     CareItemsScreen(care, animal, id, s.animal.value) { nav.popBackStack() }
    }
    composable("farmer/{id}/animal/{animalId}/observations"){entry->LinkedObservationsScreen(vm,entry.arguments?.getString("id").orEmpty(),entry.arguments?.getString("animalId").orEmpty()){nav.popBackStack()}}
-   composable("profile"){pe.novatick.anitec.ui.screens.home.RancherProfileScreen(userName=profile.name+" "+profile.lastName,userEmail=profile.email,userRole=stringResource(R.string.lk_veterinarian_role),onLogoutClick=logout)}
+   composable("profile"){pe.novatick.anitec.features.account.presentation.RancherProfileScreen(userName=profile.name+" "+profile.lastName,userEmail=profile.email,userRole=stringResource(R.string.lk_veterinarian_role),onLogoutClick=logout)}
    composable("agenda"){VisitsAgendaScreen(visits,schedule,select)}
    composable("schedule"){VisitScheduleScreen(visits,{nav.popBackStack()},{nav.popBackStack();nav.navigate("agenda"){launchSingleTop=true}})}
    composable("visit/{id}/{at}") { entry ->
@@ -367,7 +367,36 @@ import pe.novatick.anitec.ui.theme.*
     val register: ((HomeVisit) -> Unit)? = if (care.clinicalWritesEnabled) {
      { item -> nav.navigate("visit_care/" + item.id + "/" + item.time) }
     } else null
-    VisitDetailScreen(visits, visitId, at, profile.name + " " + profile.lastName, register) { nav.popBackStack() }
+    VisitDetailScreen(
+     visits, visitId, at, profile.name + " " + profile.lastName, register,
+     onRescheduled = { item ->
+      nav.navigate("visit/${item.id}/${item.time}") { popUpTo(entry.destination.id) { inclusive = true } }
+     },
+     associatedCare = { item ->
+      val attention = item.attentionId
+      val animal = item.animalId
+      val owner = item.farmerId
+      if (attention != null && animal != null && owner != null) {
+       val target = animal to attention
+       LaunchedEffect(target) { care.read(attention, animal) }
+       if (cs.readTarget != target || cs.reading) LsLoading(stringResource(R.string.lk_loading))
+       if (cs.readTarget == target) {
+        cs.readError?.let {
+         VisitReadError(it)
+         LsAction(stringResource(R.string.lk_reload), { care.read(attention, animal) })
+        }
+        cs.detail?.takeIf { it.id == attention && it.animalId == animal }?.let { detail ->
+         val editable = care.canEditAttention(detail)
+         LsAction(stringResource(if (editable) R.string.cl_edit_attention else R.string.vis_view_attention), {
+          vm.readAnimal(owner, animal)
+          val path = if (editable) "care_edit" else "care"
+          nav.navigate("$path/$animal/$attention") { launchSingleTop = true }
+         }, Modifier.fillMaxWidth().testTag("visit_associated_care"), icon = if (editable) R.drawable.ic_edit else null)
+        }
+       }
+      }
+     },
+    ) { nav.popBackStack() }
    }
    composable("visit_care/{id}/{at}") { entry ->
     val id = entry.arguments?.getString("id").orEmpty()

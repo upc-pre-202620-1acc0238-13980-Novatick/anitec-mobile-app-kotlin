@@ -5,9 +5,6 @@ import okhttp3.OkHttpClient
 import pe.novatick.anitec.BuildConfig
 import pe.novatick.anitec.core.session.KeystoreSessionStore
 import pe.novatick.anitec.features.auth.infrastructure.*
-import pe.novatick.anitec.features.auth.domain.AuthFailure
-import pe.novatick.anitec.features.auth.domain.AuthProblem
-import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
@@ -15,8 +12,21 @@ import java.util.concurrent.TimeUnit
 /** Manual application-scoped DI; no extra DI framework or business feature migration. */
 class AuthContainer(context: Context) {
     private val pool=okhttp3.ConnectionPool()
-    private val client=pe.novatick.anitec.core.environment.VariantAccess.configure(OkHttpClient.Builder().connectTimeout(10,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS)
-        .callTimeout(15,TimeUnit.SECONDS).connectionPool(pool).addInterceptor(pe.novatick.anitec.core.network.ReadEofRecovery(pool)).eventListenerFactory(if(BuildConfig.DEBUG) pe.novatick.anitec.core.network.NetworkDiagnostics.factory else okhttp3.EventListener.Factory { okhttp3.EventListener.NONE }).retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)).build()
+    private val local = BuildConfig.API_ENVIRONMENT == "LAB"
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(if (local) 10 else 35, TimeUnit.SECONDS)
+        .callTimeout(if (local) 15 else 45, TimeUnit.SECONDS)
+        .connectionPool(pool)
+        .addInterceptor(pe.novatick.anitec.core.network.ReadEofRecovery(pool))
+        .eventListenerFactory(
+            if (BuildConfig.DEBUG) pe.novatick.anitec.core.network.NetworkDiagnostics.factory
+            else okhttp3.EventListener.Factory { okhttp3.EventListener.NONE }
+        )
+        .retryOnConnectionFailure(false)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
     private val retrofit = Retrofit.Builder().baseUrl(BuildConfig.API_BASE_URL).client(client)
         .addConverterFactory(GsonConverterFactory.create()).build()
     private val api: AuthApi=retrofit.create(AuthApi::class.java)

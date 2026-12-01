@@ -2,6 +2,7 @@ package pe.novatick.anitec.linking
 import android.content.res.Configuration
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,6 +11,8 @@ import org.junit.Assert.*
 import pe.novatick.anitec.debug.DebugLinkingRepository
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.HomeVisit
+import pe.novatick.anitec.features.linking.domain.LinkingRepository
+import pe.novatick.anitec.features.linking.domain.VisitDay
 import pe.novatick.anitec.features.linking.presentation.*
 import pe.novatick.anitec.ui.theme.AniTecTheme
 import java.util.*
@@ -91,11 +94,54 @@ class VisitsUiTest {
     }
    }
   }
-  compose.onNodeWithTag("visit_future").assertTextContains("Programada")
-  compose.onNodeWithTag("visit_completed").assertTextContains("Completada")
-  compose.onNodeWithTag("visit_cancelled").assertTextContains("Cancelada")
-  compose.onNodeWithTag("visit_expired").assertTextContains("Vencida").performClick()
-  compose.onNodeWithText("Vencida", substring = false).assertIsDisplayed()
+  fun hasStatus(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label)
+  compose.onNodeWithTag("visit_future").assert(hasStatus("Pendiente"))
+  compose.onNodeWithTag("visit_completed").assert(hasStatus("Completada"))
+  compose.onNodeWithTag("visit_cancelled").assert(hasStatus("Cancelada"))
+  compose.onNodeWithTag("visit_expired").assert(hasStatus("Atrasada")).performClick()
+  compose.onNodeWithText("Atrasada", substring = false).assertIsDisplayed()
+ }
+
+ @Test fun overdueVisitOpensModalAndUpdatesTheSameVisit() {
+  val old = HomeVisit("reschedule", "Luna", "QA", System.currentTimeMillis() - 60_000,
+   "PROGRAMADA", "QA control", "animal", "owner")
+  var recordedVisit: HomeVisit? = null
+  var calls = 0
+  val fake = object : LinkingRepository by DebugLinkingRepository() {
+   override suspend fun todayVisits(day: VisitDay) = listOf(recordedVisit ?: old).filter { day.contains(it.time) }
+   override suspend fun rescheduleVisit(visit: HomeVisit, scheduledAt: Long): HomeVisit {
+    calls++
+    return visit.copy(time = scheduledAt).also { recordedVisit = it }
+   }
+  }
+  val vm = VisitsViewModel(fake, Role.VETERINARIO)
+  try {
+   compose.setContent {
+    AniTecTheme {
+     VisitDetailScreen(vm, old.id, old.time, "QA", onRescheduled = {}) {}
+    }
+   }
+   compose.onNodeWithTag("visit_reschedule").performScrollTo().performClick()
+   compose.onNodeWithTag("vis_reschedule_save").performClick()
+   compose.runOnIdle { assertEquals(0, calls) }
+   compose.onNodeWithTag("vis_reschedule_date").performClick()
+   val tomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 1) }
+   val day = "vis_pick_" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(tomorrow.time)
+   if (compose.onAllNodesWithTag(day).fetchSemanticsNodes().isEmpty()) compose.onNodeWithTag("vis_month_next").performClick()
+   compose.onNodeWithTag(day).performClick()
+   compose.onNodeWithTag("vis_reschedule_time").performClick()
+   compose.onNodeWithTag("vis_hour").performTextReplacement("10")
+   compose.onNodeWithTag("vis_minute").performTextReplacement("30")
+   compose.onNodeWithTag("vis_time_choose").performClick()
+   compose.onNodeWithTag("vis_reschedule_save").performClick()
+   compose.onNodeWithTag("visit_reschedule_modal").assertDoesNotExist()
+   compose.onNodeWithTag("visit_reschedule").assertDoesNotExist()
+   compose.runOnIdle {
+    assertEquals(1, calls)
+    assertEquals(old.id, recordedVisit?.id)
+    assertTrue(requireNotNull(recordedVisit).time > System.currentTimeMillis())
+   }
+  } finally { vm.close() }
  }
 
 }

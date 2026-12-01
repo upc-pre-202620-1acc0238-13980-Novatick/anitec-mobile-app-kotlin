@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AniTec</string>
+    <string name="app_name">ANITEC</string>
     <string name="auth_title">Sign\nin</string>
     <string name="auth_illustration">Hand holding a phone</string>
     <string name="auth_email">Email</string>
@@ -97,6 +97,7 @@
     <string name="cl_edit_existing">Recorded components · read only</string>
     <string name="cl_edit_conflict">The care record changed since you opened it. Open the current version before editing again.</string>
     <string name="cl_edit_reload">Open current version</string>
+    <string name="vis_pending">Pending</string>
     <string name="vis_overdue">Overdue</string>
     <string name="vis_status_unavailable">Status unavailable</string>
 </resources>

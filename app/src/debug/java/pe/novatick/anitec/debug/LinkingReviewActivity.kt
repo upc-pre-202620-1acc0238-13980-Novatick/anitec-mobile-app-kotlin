@@ -46,7 +46,7 @@ class LinkingReviewActivity: ComponentActivity(){
     "observations"->LinkedObservationsScreen(vm,DebugLinkingRepository.FARMER,"60000000-0000-4000-8000-000000000001"){}
     "home"->VeterinaryHome(vm,pe.novatick.anitec.features.auth.domain.Profile(DebugLinkingRepository.VET,"qa@example.invalid","María","López",role),{},{},{})
     "remove"->{RancherLinksScreen(vm){};RemoveVetDialog("María López",{},{})}
-    "account","accountFarmer"->pe.novatick.anitec.ui.screens.home.RancherProfileScreen(userName=if(intent.getStringExtra("scenario")=="long")"María Alejandra López de la Cruz y Fernández" else "María López",userEmail="qa@example.invalid",userRole=stringResource(if(role==Role.GANADERO)R.string.lk_farmer_role else R.string.lk_veterinarian_role))
+    "account","accountFarmer"->pe.novatick.anitec.features.account.presentation.RancherProfileScreen(userName=if(intent.getStringExtra("scenario")=="long")"María Alejandra López de la Cruz y Fernández" else "María López",userEmail="qa@example.invalid",userRole=stringResource(if(role==Role.GANADERO)R.string.lk_farmer_role else R.string.lk_veterinarian_role))
     "detail"->LinkedFarmerDetailScreen(vm,DebugLinkingRepository.FARMER,{},{});else->RancherLinksScreen(vm){}}
    }}
   }}}
