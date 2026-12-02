@@ -1,6 +1,8 @@
 package pe.novatick.anitec.features.livestock.presentation
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
@@ -9,7 +11,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.*
 import androidx.compose.ui.semantics.*
@@ -18,7 +27,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.*
+import kotlin.math.roundToInt
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.Profile
 import pe.novatick.anitec.features.livestock.domain.*
@@ -155,10 +166,11 @@ import pe.novatick.anitec.features.linking.presentation.*
         }
     }
 }
-@Composable private fun Choice(label: String,tag: String,choices: List<Pair<String,String?>>,onSelect: (String?)->Unit) {
-    var expanded by remember {mutableStateOf(false)}
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { expanded = false }
-    Box {OutlinedButton(onClick={expanded=true},modifier=Modifier.heightIn(min=44.dp).testTag(tag),shape=RoundedCornerShape(14.dp),
+private enum class InventoryFilterMenu { FARM, STATUS }
+
+@Composable private fun Choice(label: String, tag: String, open: () -> Unit, position: (Rect) -> Unit) {
+    OutlinedButton(onClick=open,modifier=Modifier.heightIn(min=44.dp).testTag(tag)
+        .onGloballyPositioned { position(it.boundsInRoot()) },shape=RoundedCornerShape(14.dp),
         border=BorderStroke(1.dp,LivestockVisuals.Border),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
         colors=ButtonDefaults.outlinedButtonColors(containerColor=LivestockVisuals.Pale,contentColor=PrimaryGreen)) {
         Text(label,fontFamily=Poppins,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -167,11 +179,53 @@ import pe.novatick.anitec.features.linking.presentation.*
             Icon(painterResource(R.drawable.ls_chevron_official),null,tint=PrimaryGreen,modifier=Modifier.requiredSize(8.25.dp,14.5.dp).rotate(90f))
         }
     }
-        DropdownMenu(expanded,onDismissRequest={expanded=false},containerColor=Color.White) { choices.forEach { (text,id) ->
-            DropdownMenuItem(text={LsText(text)},onClick={expanded=false;onSelect(id)})
-        } }
-    }
 }
+
+@Composable private fun InventoryDropdown(
+    anchor: Rect,
+    screen: Rect,
+    options: List<Pair<String, String?>>,
+    dismiss: () -> Unit,
+    select: (String?) -> Unit,
+) {
+    val firstOption = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { dismiss() } })
+    // The dropdown shares the inventory layer so nothing can remain over the previous destination.
+    Layout(
+        modifier = Modifier.fillMaxSize().semantics { isTraversalGroup = true },
+        content = {
+            Surface(
+                Modifier.widthIn(min = 112.dp, max = 280.dp).width(IntrinsicSize.Max),
+                shape = RoundedCornerShape(4.dp),
+                color = Color.White,
+                shadowElevation = 3.dp,
+            ) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                    options.forEachIndexed { index, (label, id) ->
+                        DropdownMenuItem(
+                            text = { LsText(label) },
+                            onClick = { dismiss(); select(id) },
+                            modifier = if (index == 0) Modifier.focusRequester(firstOption) else Modifier,
+                        )
+                    }
+                }
+            }
+        }
+    ) { measurables, constraints ->
+        val top = (anchor.top - screen.top).roundToInt().coerceIn(0, constraints.maxHeight)
+        val bottom = (anchor.bottom - screen.top).roundToInt().coerceIn(top, constraints.maxHeight)
+        val roomBelow = constraints.maxHeight - bottom
+        val item = measurables.single().measure(
+            Constraints(maxWidth = constraints.maxWidth, maxHeight = maxOf(roomBelow, top))
+        )
+        val left = (anchor.left - screen.left).roundToInt().coerceIn(0, constraints.maxWidth - item.width)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            item.place(left, if (item.height <= roomBelow) bottom else top - item.height)
+        }
+    }
+    LaunchedEffect(Unit) { firstOption.requestFocus() }
+}
+
 @Composable private fun stateName(status: AnimalStatus): String = stringResource(when(status) {
     AnimalStatus.ACTIVO->R.string.ls_active;AnimalStatus.INACTIVO->R.string.ls_inactive;AnimalStatus.VENDIDO->R.string.ls_sold;AnimalStatus.FALLECIDO->R.string.ls_dead
 })
@@ -203,54 +257,91 @@ import pe.novatick.anitec.features.linking.presentation.*
     var name by remember {mutableStateOf("")};var location by remember {mutableStateOf("")};var attempted by remember {mutableStateOf(false)}
     LaunchedEffect(state.createdFarm) {if(state.createdFarm!=null) {createOpen=false;farmsOpen=false;name="";location="";attempted=false;vm.clearCreation()}}
     val statuses=listOf(stringResource(R.string.ls_all) to null)+AnimalStatus.entries.map {stateName(it) to it.name}
-    Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().height(30.dp).clip(CattleHeaderShape).background(PrimaryGreenAccent))
-        Column(Modifier.padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.ls_inventory),modifier=Modifier.testTag("livestock_title"),fontFamily=Poppins,fontSize=24.sp,lineHeight=26.25.sp,fontWeight=FontWeight.Bold,color=PrimaryGreen)
-                    state.inventory.value?.let { LsText(pluralStringResource(if(state.filter.farmId==null) R.plurals.ls_active_global_count else R.plurals.ls_active_farm_count,if(it.totalActive==1L) 1 else 2,it.totalActive),size=12,color=LivestockVisuals.Secondary) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var menu by remember { mutableStateOf<InventoryFilterMenu?>(null) }
+    var screenBounds by remember { mutableStateOf(Rect.Zero) }
+    var farmAnchor by remember { mutableStateOf(Rect.Zero) }
+    var statusAnchor by remember { mutableStateOf(Rect.Zero) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { menu = null }
+
+    Box(Modifier.fillMaxSize().onGloballyPositioned { screenBounds = it.boundsInRoot() }) {
+        Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(30.dp).clip(CattleHeaderShape).background(PrimaryGreenAccent))
+            Column(Modifier.padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.ls_inventory),modifier=Modifier.testTag("livestock_title"),fontFamily=Poppins,fontSize=24.sp,lineHeight=26.25.sp,fontWeight=FontWeight.Bold,color=PrimaryGreen)
+                        state.inventory.value?.let { LsText(pluralStringResource(if(state.filter.farmId==null) R.plurals.ls_active_global_count else R.plurals.ls_active_farm_count,if(it.totalActive==1L) 1 else 2,it.totalActive),size=12,color=LivestockVisuals.Secondary) }
+                    }
+                    TextButton(onClick={vm.refreshFoundation();vm.filter(state.filter)}) {LsText(stringResource(R.string.ls_refresh),size=11,color=PrimaryGreen,bold=true)}
                 }
-                TextButton(onClick={vm.refreshFoundation();vm.filter(state.filter)}) {LsText(stringResource(R.string.ls_refresh),size=11,color=PrimaryGreen,bold=true)}
-            }
-            if(state.capacity.failed || state.farms.failed || state.species.failed || state.selectedFarm.failed || state.inventory.failed)
-                LsNotice(stringResource(R.string.ls_partial_error),true)
-            CapacitySummary(state.capacity,showError=false)
-            if(state.capacity.failed) LsReadIssue(stringResource(R.string.ls_capacity_error),state.capacity.stale,vm::refreshFoundation)
-            LsSearch(state.filter.search) {vm.filter(state.filter.copy(search=it),true)}
-            LsAction(stringResource(R.string.ls_register_animal),onRegister,Modifier.fillMaxWidth(),primary=true,icon=R.drawable.ls_plus_official)
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.weight(1f)) {Choice(state.farms.value?.firstOrNull {it.id==state.filter.farmId}?.name ?: stringResource(if(state.filter.farmId==null) R.string.ls_all_farms else R.string.ls_selected_farm),
-                    "farm_filter",listOf(stringResource(R.string.ls_all_farms) to null)+state.farms.value.orEmpty().map {it.name to it.id},vm::selectFarm)}
-                TextButton(onClick={farmsOpen=true},modifier=Modifier.testTag("my_farms")) {LsText(stringResource(R.string.ls_farms),size=12,bold=true,color=PrimaryGreen)}
-            }
-            if(state.farms.loading || state.species.loading || state.selectedFarm.loading) LsLoading(stringResource(R.string.ls_loading))
-            if(state.farms.failed) LsReadIssue(stringResource(R.string.ls_farms_error),state.farms.stale,vm::refreshFoundation)
-            if(state.species.failed) LsReadIssue(stringResource(R.string.ls_species_error),state.species.stale,vm::refreshFoundation)
-            if(state.selectedFarm.failed) LsReadIssue(stringResource(R.string.ls_farm_error),state.selectedFarm.stale) {vm.selectFarm(state.filter.farmId)}
-            if(state.farms.value?.isEmpty()==true) LsNotice(stringResource(R.string.ls_no_farms))
-            state.selectedFarm.value?.let {LsText(it.location?.takeIf(String::isNotBlank) ?: stringResource(R.string.ls_no_location),size=11,color=LivestockVisuals.Secondary)}
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("species_filters"),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                val choices=listOf(stringResource(R.string.ls_all_species) to null)+state.species.value.orEmpty().map {it.name to it.id}
-                choices.forEach { (label,id)->FilterChip(state.filter.species==id,{vm.filter(state.filter.copy(species=id))},label={LsText(label,size=11,bold=true,color=if(state.filter.species==id) Color.White else LivestockVisuals.Secondary)},
-                    modifier=Modifier.testTag("species_${id ?: "all"}"),shape=RoundedCornerShape(20.dp),border=null,
-                    colors=FilterChipDefaults.filterChipColors(containerColor=LivestockVisuals.Pale,selectedContainerColor=Color(0xFF34C083))) }
-            }
-            if(state.species.value?.isEmpty()==true) LsNotice(stringResource(R.string.ls_no_species))
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) {Choice(statuses.first {it.second==state.filter.status?.name}.first,"status_filter",statuses) {vm.filter(state.filter.copy(status=it?.let(AnimalStatus::valueOf)))}}
-                state.inventory.value?.let {LsText(pluralStringResource(R.plurals.ls_result_count,it.content.size,it.content.size),size=11,color=LivestockVisuals.Secondary)}
-            }
-            if(state.inventory.loading) LsLoading(stringResource(R.string.ls_loading_inventory))
-            if(state.inventory.failed) LsReadIssue(stringResource(R.string.ls_inventory_error),state.inventory.stale) {vm.filter(state.filter)}
-            state.inventory.value?.let { data ->
-                if(data.content.isEmpty()) {
-                    val filtered=state.filter.search.isNotBlank() || state.filter.species!=null || state.filter.status!=AnimalStatus.ACTIVO
-                    LsEmpty(stringResource(if(filtered) R.string.ls_no_results else R.string.ls_no_animals),stringResource(if(filtered) R.string.ls_empty_search_hint else R.string.ls_empty_inventory_hint))
-                    if(filtered) TextButton(onClick={vm.filter(InventoryFilter(farmId=state.filter.farmId))},modifier=Modifier.align(Alignment.CenterHorizontally)) {LsText(stringResource(R.string.ls_clear_filters),color=PrimaryGreen,bold=true)}
+                if(state.capacity.failed || state.farms.failed || state.species.failed || state.selectedFarm.failed || state.inventory.failed)
+                    LsNotice(stringResource(R.string.ls_partial_error),true)
+                CapacitySummary(state.capacity,showError=false)
+                if(state.capacity.failed) LsReadIssue(stringResource(R.string.ls_capacity_error),state.capacity.stale,vm::refreshFoundation)
+                LsSearch(state.filter.search) {vm.filter(state.filter.copy(search=it),true)}
+                LsAction(stringResource(R.string.ls_register_animal),onRegister,Modifier.fillMaxWidth(),primary=true,icon=R.drawable.ls_plus_official)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        Choice(
+                            state.farms.value?.firstOrNull { it.id == state.filter.farmId }?.name
+                                ?: stringResource(if (state.filter.farmId == null) R.string.ls_all_farms else R.string.ls_selected_farm),
+                            "farm_filter",
+                            open = { if (lifecycle.currentState == Lifecycle.State.RESUMED) menu = InventoryFilterMenu.FARM },
+                            position = { farmAnchor = it },
+                        )
+                    }
+                    TextButton(onClick={farmsOpen=true},modifier=Modifier.testTag("my_farms")) {LsText(stringResource(R.string.ls_farms),size=12,bold=true,color=PrimaryGreen)}
                 }
-                data.content.forEach { animal -> AnimalRow(animal,state.species.value?.firstOrNull {it.id==animal.speciesId}?.name ?: animal.species,onAnimal?.let {callback->{callback(animal.id)}}) }
+                if(state.farms.loading || state.species.loading || state.selectedFarm.loading) LsLoading(stringResource(R.string.ls_loading))
+                if(state.farms.failed) LsReadIssue(stringResource(R.string.ls_farms_error),state.farms.stale,vm::refreshFoundation)
+                if(state.species.failed) LsReadIssue(stringResource(R.string.ls_species_error),state.species.stale,vm::refreshFoundation)
+                if(state.selectedFarm.failed) LsReadIssue(stringResource(R.string.ls_farm_error),state.selectedFarm.stale) {vm.selectFarm(state.filter.farmId)}
+                if(state.farms.value?.isEmpty()==true) LsNotice(stringResource(R.string.ls_no_farms))
+                state.selectedFarm.value?.let {LsText(it.location?.takeIf(String::isNotBlank) ?: stringResource(R.string.ls_no_location),size=11,color=LivestockVisuals.Secondary)}
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("species_filters"),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    val choices=listOf(stringResource(R.string.ls_all_species) to null)+state.species.value.orEmpty().map {it.name to it.id}
+                    choices.forEach { (label,id)->FilterChip(state.filter.species==id,{vm.filter(state.filter.copy(species=id))},label={LsText(label,size=11,bold=true,color=if(state.filter.species==id) Color.White else LivestockVisuals.Secondary)},
+                        modifier=Modifier.testTag("species_${id ?: "all"}"),shape=RoundedCornerShape(20.dp),border=null,
+                        colors=FilterChipDefaults.filterChipColors(containerColor=LivestockVisuals.Pale,selectedContainerColor=Color(0xFF34C083))) }
+                }
+                if(state.species.value?.isEmpty()==true) LsNotice(stringResource(R.string.ls_no_species))
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        Choice(
+                            statuses.first { it.second == state.filter.status?.name }.first, "status_filter",
+                            open = { if (lifecycle.currentState == Lifecycle.State.RESUMED) menu = InventoryFilterMenu.STATUS },
+                            position = { statusAnchor = it },
+                        )
+                    }
+                    state.inventory.value?.let {LsText(pluralStringResource(R.plurals.ls_result_count,it.content.size,it.content.size),size=11,color=LivestockVisuals.Secondary)}
+                }
+                if(state.inventory.loading) LsLoading(stringResource(R.string.ls_loading_inventory))
+                if(state.inventory.failed) LsReadIssue(stringResource(R.string.ls_inventory_error),state.inventory.stale) {vm.filter(state.filter)}
+                state.inventory.value?.let { data ->
+                    if(data.content.isEmpty()) {
+                        val filtered=state.filter.search.isNotBlank() || state.filter.species!=null || state.filter.status!=AnimalStatus.ACTIVO
+                        LsEmpty(stringResource(if(filtered) R.string.ls_no_results else R.string.ls_no_animals),stringResource(if(filtered) R.string.ls_empty_search_hint else R.string.ls_empty_inventory_hint))
+                        if(filtered) TextButton(onClick={vm.filter(InventoryFilter(farmId=state.filter.farmId))},modifier=Modifier.align(Alignment.CenterHorizontally)) {LsText(stringResource(R.string.ls_clear_filters),color=PrimaryGreen,bold=true)}
+                    }
+                    data.content.forEach { animal -> AnimalRow(animal,state.species.value?.firstOrNull {it.id==animal.speciesId}?.name ?: animal.species,onAnimal?.let {callback->{callback(animal.id)}}) }
+                }
             }
+        }
+        PredictiveBackHandler(enabled = menu != null) { progress ->
+            progress.collect {}
+            menu = null
+        }
+        when (menu) {
+            InventoryFilterMenu.FARM -> InventoryDropdown(
+                farmAnchor, screenBounds,
+                listOf(stringResource(R.string.ls_all_farms) to null) + state.farms.value.orEmpty().map { it.name to it.id },
+                dismiss = { menu = null }, select = vm::selectFarm,
+            )
+            InventoryFilterMenu.STATUS -> InventoryDropdown(statusAnchor, screenBounds, statuses, dismiss = { menu = null }) {
+                vm.filter(state.filter.copy(status = it?.let(AnimalStatus::valueOf)))
+            }
+            null -> Unit
         }
     }
     if(farmsOpen) LsModal(stringResource(R.string.ls_farms),{farmsOpen=false},content={

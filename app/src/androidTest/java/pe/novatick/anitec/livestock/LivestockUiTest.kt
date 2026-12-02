@@ -1,4 +1,7 @@
 package pe.novatick.anitec.livestock
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
@@ -42,6 +45,7 @@ class LivestockUiTest {
         val filter=compose.onNodeWithTag("farm_filter")
         repeat(2) {
             card.performScrollTo().performTouchInput { doubleClick() }
+            compose.onNodeWithText("Controlled farm").assertDoesNotExist()
             filter.performScrollTo().performClick()
             compose.onNodeWithText("Controlled farm").assertIsDisplayed()
             sendBack()
@@ -53,8 +57,14 @@ class LivestockUiTest {
     }
     private fun sendBack() {
         val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
-        assertTrue(automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK), true))
-        assertTrue(automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK), true))
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val event = KeyEvent(
+                downTime, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0, 0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD
+            )
+            assertTrue("Back event was not dispatched: $action", automation.injectInputEvent(event, true))
+        }
     }
     @Test fun farmModalCancelDoesNotWriteAndRealSpeciesFilterUsesUuid() {
         val fake=Fake("Farm A");screen(fake)

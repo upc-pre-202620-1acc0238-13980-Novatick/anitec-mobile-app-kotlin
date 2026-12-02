@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextRange
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.*
 import org.junit.Assert.*
@@ -72,7 +73,9 @@ class VisitsUiTest {
   minute.performTextReplacement("45")
   choose.assertIsEnabled().performClick()
   field.performScrollTo().performClick()
-  hour.performClick().performTextInput("23")
+  hour.performClick().assertIsFocused()
+  assertEquals(TextRange(0, 2), hour.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+  hour.performTextReplacement("23")
   hour.assertTextContains("23")
   choose.assertIsEnabled()
  }

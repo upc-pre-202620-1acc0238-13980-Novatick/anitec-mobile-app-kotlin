@@ -418,14 +418,25 @@ internal fun CivilDatePicker(
 private fun VisitTimeField(value: TextFieldValue, change: (TextFieldValue) -> Unit, label: Int,
  placeholder: String, modifier: Modifier) {
  var hadFocus by remember { mutableStateOf(false) }
+ var selectOnEntry by remember { mutableStateOf(false) }
  OutlinedTextField(
   value = value,
   onValueChange = { input ->
    val digits = input.text.filter { it in '0'..'9' }.take(2)
-   change(if (digits == input.text) input else TextFieldValue(digits, TextRange(digits.length)))
+   if (selectOnEntry && input.text == value.text && input.selection.collapsed) {
+    // The tap that grants focus can move the cursor after onFocusChanged selected the text.
+    change(input.copy(selection = TextRange(0, input.text.length)))
+   } else {
+    change(if (digits == input.text) input else TextFieldValue(digits, TextRange(digits.length)))
+   }
+   selectOnEntry = false
   },
   modifier = modifier.onFocusChanged { focus ->
-   if (focus.isFocused && !hadFocus) change(value.copy(selection = TextRange(0, value.text.length)))
+   if (focus.isFocused && !hadFocus) {
+    selectOnEntry = value.text.isNotEmpty()
+    if (selectOnEntry) change(value.copy(selection = TextRange(0, value.text.length)))
+   }
+   if (!focus.isFocused) selectOnEntry = false
    hadFocus = focus.isFocused
   },
   label = { LsText(stringResource(label), size = 12) },
