@@ -1,6 +1,8 @@
 package pe.novatick.anitec.debug
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,6 +24,11 @@ class AuthReviewActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val review = intent.getStringExtra("screen")
+        val initialProblem = when (intent.getStringExtra("problem")) {
+            "network" -> AuthProblem.NETWORK
+            "server" -> AuthProblem.SERVER
+            else -> null
+        }
         setContent {
             AniTecTheme {
                 WithGreenStatusBar {
@@ -29,7 +36,7 @@ class AuthReviewActivity : ComponentActivity() {
                         VerifyEmailScreen(RegistrationUiState(email = "qa@example.invalid"),
                             onVerify = {}, onChangeEmailClick = {}, onResend = {}, onLogin = { finish() })
                     } else {
-                        var problem by remember { mutableStateOf<AuthProblem?>(null) }
+                        var problem by remember { mutableStateOf(initialProblem) }
                         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                             Box(Modifier.weight(1f)) {
                                 StartupConnectionScreen(problem) { problem = null }
@@ -43,6 +50,20 @@ class AuthReviewActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+        if (intent.getBooleanExtra("captureStartup", false) && review != "otp") {
+            val view = window.decorView
+            view.postDelayed({
+                if (!isFinishing && view.width > 0 && view.height > 0) {
+                    val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                    try {
+                        view.draw(Canvas(image))
+                        cacheDir.resolve("startup-qa.png").outputStream().use {
+                            image.compress(Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                    } finally { image.recycle() }
+                }
+            }, 4_000)
         }
     }
 }
