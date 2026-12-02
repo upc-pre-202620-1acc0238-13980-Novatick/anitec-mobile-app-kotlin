@@ -42,6 +42,8 @@ internal fun StartupConnectionScreen(problem: AuthProblem?, retry: () -> Unit) {
     }
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) {
         val viewportHeight = maxHeight
+        val illustrationSize = (maxWidth * .375f).coerceAtMost(156.dp)
+        val illustrationTopSpacing = (maxWidth * .1375f).coerceAtMost(48.dp)
         AuthViewport {
             Column(
                 Modifier.fillMaxWidth().heightIn(min = viewportHeight),
@@ -56,44 +58,44 @@ internal fun StartupConnectionScreen(problem: AuthProblem?, retry: () -> Unit) {
                         fontWeight = FontWeight.ExtraBold, fontSize = 42.sp)
                 }
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 28.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = illustrationTopSpacing),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Image(
                         painterResource(R.drawable.startup_cloud_server), null,
-                        Modifier.widthIn(max = 212.dp).fillMaxWidth(.65f).aspectRatio(1f),
+                        Modifier.padding(bottom = 6.dp).size(illustrationSize),
                     )
                     Text(stringResource(if (problem == null) R.string.startup_title else R.string.startup_error_title),
                         color = StartupGreen, fontFamily = Poppins, fontWeight = FontWeight.SemiBold,
-                        fontSize = 24.sp, lineHeight = 30.sp, textAlign = TextAlign.Center)
+                        fontSize = 20.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
                     val message = when (problem) {
                         null -> R.string.startup_connecting
                         AuthProblem.NETWORK -> R.string.startup_network_error
                         else -> R.string.startup_server_error
                     }
                     Text(stringResource(message), color = StartupText, fontFamily = Poppins,
-                        fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+                        fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
                     if (problem == null) {
                         CircularProgressIndicator(
                             Modifier.size(32.dp), color = PrimaryGreenAccent,
                             trackColor = StartupMint, strokeWidth = 3.dp,
                         )
                         Text(stringResource(R.string.startup_cold_hint), color = StartupText,
-                            fontFamily = Poppins, fontSize = 14.sp, lineHeight = 22.sp,
+                            fontFamily = Poppins, fontSize = 14.sp, lineHeight = 20.sp,
                             textAlign = TextAlign.Center)
                         Text(stringResource(R.string.startup_thanks),
-                            Modifier.background(StartupMint, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
-                            color = StartupGreen, fontFamily = Poppins, fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+                            Modifier.background(StartupMint, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            color = StartupGreen, fontFamily = Poppins,
+                            fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
                     } else {
                         Button(onClick = retry, colors = ButtonDefaults.buttonColors(containerColor = StartupGreen)) {
                             Text(stringResource(R.string.ls_retry), fontFamily = Poppins, color = Color.White)
                         }
                     }
                 }
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(34.dp))
                 Spacer(Modifier.weight(1f))
                 Text(stringResource(R.string.startup_footer),
                     Modifier.padding(start = 24.dp, end = 24.dp, bottom = 20.dp),
