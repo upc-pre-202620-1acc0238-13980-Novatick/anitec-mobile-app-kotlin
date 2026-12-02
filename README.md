@@ -12,7 +12,15 @@ La versión permite capturas y grabaciones de pantalla con los controles de Andr
 
 Los probadores invitados también pueden aceptar el correo de Firebase App Distribution y descargar la versión **1.0.3 (5)** desde el canal interno de ANITEC. Después pueden instalarla siguiendo los pasos anteriores.
 
-La APK distribuida tiene identificador `pe.novatick.anitec.tf`, versión `1.0.3` y código `5`. Puedes comprobar su integridad en Windows con `Get-FileHash .\ANITEC-v1.0.3.apk -Algorithm SHA256`. La huella esperada es `2DCB0D14973CA5E0B9EAF347F84D02E065C4C6BBE5B7C85051FD1D6617CB1690`.
+La APK distribuida tiene identificador `pe.novatick.anitec.tf`, versión `1.0.3` y código `5`. Para comprobar su integridad, ejecuta uno de estos comandos desde la carpeta que contiene la APK:
+
+| Sistema | Comando |
+| --- | --- |
+| Windows PowerShell | `Get-FileHash .\ANITEC-v1.0.3.apk -Algorithm SHA256` |
+| Linux | `sha256sum ANITEC-v1.0.3.apk` |
+| macOS | `shasum -a 256 ANITEC-v1.0.3.apk` |
+
+La huella esperada es `2DCB0D14973CA5E0B9EAF347F84D02E065C4C6BBE5B7C85051FD1D6617CB1690`.
 
 ## Backend académico y contratos
 
