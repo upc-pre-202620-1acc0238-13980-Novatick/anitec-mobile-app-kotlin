@@ -21,35 +21,57 @@ class LivestockViewModel(private val repository: LivestockRepository) : ViewMode
     private val state=MutableStateFlow(LivestockState());val uiState=state.asStateFlow()
     private var query: Job?=null;private var detail: Job?=null;private var sequence=0L
     private var closed=false
-    private var foundationSequence=0L
+    private var foundation: Job? = null
+    private var refreshAfterWrite = false
     fun start() { refreshFoundation();filter(state.value.filter) }
     fun refreshFoundation() {
-        if(closed) return
-        val ticket=++foundationSequence
-        viewModelScope.launch {
-            state.update { it.copy(farms=it.farms.copy(loading=true,failed=false)) }
-            try { val v=repository.farms();if(!closed && ticket==foundationSequence) state.update { it.copy(farms=ReadState(v)) } }
-            catch(e: CancellationException) { throw e } catch(e: AuthFailure) { if(!closed && ticket==foundationSequence) state.update { it.copy(farms=if(e.status==403) ReadState(failed=true) else it.farms.copy(loading=false,failed=true)) } }
+        if (closed || foundation?.isActive == true) return
+        state.update { it.copy(farms=it.farms.copy(loading=true,failed=false),
+            species=it.species.copy(loading=true,failed=false), capacity=it.capacity.copy(loading=true,failed=false)) }
+        foundation = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            coroutineScope {
+                fetch(repository::farms, { it.farms }) { s,v -> s.copy(farms=v) }
+                fetch(repository::species, { it.species }) { s,v -> s.copy(species=v) }
+                fetch(repository::capacity, { it.capacity }) { s,v -> s.copy(capacity=v) }
+            }
+            foundation = null
+            if (refreshAfterWrite) {
+                refreshAfterWrite = false
+                refreshFoundation()
+            }
         }
-        viewModelScope.launch {
-            state.update { it.copy(species=it.species.copy(loading=true,failed=false)) }
-            try { val v=repository.species();if(!closed && ticket==foundationSequence) state.update { it.copy(species=ReadState(v)) } }
-            catch(e: CancellationException) { throw e } catch(e: AuthFailure) { if(!closed && ticket==foundationSequence) state.update { it.copy(species=if(e.status==403) ReadState(failed=true) else it.species.copy(loading=false,failed=true)) } }
-        }
-        viewModelScope.launch {
-            state.update { it.copy(capacity=it.capacity.copy(loading=true,failed=false)) }
-            try { val v=repository.capacity();if(!closed && ticket==foundationSequence) state.update { it.copy(capacity=ReadState(v)) } }
-            catch(e: CancellationException) { throw e } catch(e: AuthFailure) { if(!closed && ticket==foundationSequence) state.update { it.copy(capacity=if(e.status==403) ReadState(failed=true) else it.capacity.copy(loading=false,failed=true)) } }
+        foundation?.start()
+    }
+    private fun <T> CoroutineScope.fetch(call: suspend () -> T, get: (LivestockState) -> ReadState<T>,
+        set: (LivestockState, ReadState<T>) -> LivestockState) = launch {
+        try {
+            val value = call()
+            ensureActive()
+            state.update { set(it, ReadState(value)) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            ensureActive()
+            state.update {
+                val retained = get(it).value.takeUnless { (failure as? AuthFailure)?.status in setOf(401,403,404) }
+                set(it, ReadState(value=retained,failed=true))
+            }
         }
     }
+    private fun refreshAfterMutation() {
+        if (foundation?.isActive == true) refreshAfterWrite = true else refreshFoundation()
+    }
     fun filter(value: InventoryFilter,debounce: Boolean=false) {
-        if(closed) return
+        if(closed || (state.value.filter==value && state.value.inventory.loading)) return
+        val previous = state.value.inventory.value.takeIf { state.value.filter == value }
         query?.cancel();val id=++sequence
-        state.update { it.copy(filter=value,inventory=ReadState(loading=true)) }
+        state.update { it.copy(filter=value,inventory=ReadState(value=previous,loading=true)) }
         query=viewModelScope.launch {
             if(debounce) delay(300)
             try { val v=QueryInventory(repository)(value);if(!closed && id==sequence) state.update { it.copy(inventory=ReadState(v)) } }
-            catch(e: CancellationException) { throw e } catch(_: AuthFailure) { if(!closed && id==sequence) state.update { it.copy(inventory=ReadState(failed=true)) } }
+            catch(e: CancellationException) { throw e } catch(e: Exception) { if(!closed && id==sequence) state.update {
+                it.copy(inventory=ReadState(value=previous.takeUnless { (e as? AuthFailure)?.status in setOf(401,403,404) },failed=true))
+            } }
         }
     }
     fun selectFarm(id: String?) {
@@ -66,7 +88,7 @@ class LivestockViewModel(private val repository: LivestockRepository) : ViewMode
         viewModelScope.launch {
             try { val v=CreateFarm(repository)(name,location);if(!closed) {
                 state.update { it.copy(saving=false,createdFarm=v,farms=ReadState((it.farms.value.orEmpty().filterNot { f->f.id==v.id })+v)) }
-                refreshFoundation();selectFarm(v.id)
+                refreshAfterMutation();selectFarm(v.id)
             } } catch(e: CancellationException) { throw e } catch(e: AuthFailure) { if(!closed) state.update { it.copy(saving=false,saveError=if(e.problem==AuthProblem.NETWORK) "UNCERTAIN" else e.code ?: "ERROR") } }
         }
     }
@@ -100,7 +122,7 @@ class LivestockViewModel(private val repository: LivestockRepository) : ViewMode
                 if(!closed) {
                     state.update {it.copy(registering=false,createdAnimal=animal)}
                     state.update {it.copy(filter=InventoryFilter(farmId=animal.farmId))}
-                    refreshFoundation();selectFarm(animal.farmId)
+                    refreshAfterMutation();query?.cancel();state.update {it.copy(inventory=ReadState())};selectFarm(animal.farmId)
                 }
             } catch(e: CancellationException) {throw e}
             catch(e: AuthFailure) {if(!closed) state.update {it.copy(registering=false,animalError=
@@ -139,7 +161,9 @@ class LivestockViewModel(private val repository: LivestockRepository) : ViewMode
                 operation()
                 if(!closed) {
                     state.update {it.copy(mutation=AnimalMutation(completed=kind))}
-                    readAnimal(base.id);refreshFoundation();filter(state.value.filter)
+                    animalRead?.cancel();state.update {it.copy(animalDetail=it.animalDetail.copy(loading=false))}
+                    readAnimal(base.id);refreshAfterMutation()
+                    query?.cancel();state.update {it.copy(inventory=it.inventory.copy(loading=false))};filter(state.value.filter)
                 }
             } catch(e: CancellationException) {throw e}
             catch(e: AuthFailure) {if(!closed) {
@@ -150,13 +174,17 @@ class LivestockViewModel(private val repository: LivestockRepository) : ViewMode
         }
     }
     fun readAnimal(id: String) {
-        if(closed) return
+        if(closed || (state.value.animalDetailId==id && state.value.animalDetail.loading)) return
+        val previous = state.value.animalDetail.value.takeIf { state.value.animalDetailId == id }
         animalRead?.cancel();val ticket=++animalSequence
-        state.update {it.copy(animalDetail=ReadState(loading=true),animalDetailError=null,animalDetailId=id)}
+        state.update {it.copy(animalDetail=ReadState(value=previous,loading=true),animalDetailError=null,animalDetailId=id)}
         animalRead=viewModelScope.launch {
             try {val value=repository.animal(id);if(!closed && ticket==animalSequence) state.update {it.copy(animalDetail=ReadState(value))}}
             catch(e: CancellationException) {throw e}
-            catch(e: AuthFailure) {if(!closed && ticket==animalSequence) state.update {it.copy(animalDetail=ReadState(failed=true),animalDetailError=e)}}
+            catch(e: Exception) {if(!closed && ticket==animalSequence) {
+                val failure=e as? AuthFailure ?: AuthFailure(AuthProblem.INVALID_RESPONSE)
+                state.update {it.copy(animalDetail=ReadState(value=previous.takeUnless {failure.status in setOf(401,403,404)},failed=true),animalDetailError=failure)}
+            }}
         }
     }
     fun clearCreation() { state.update { it.copy(createdFarm=null,saveError=null) } }

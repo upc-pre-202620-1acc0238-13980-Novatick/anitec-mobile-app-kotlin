@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -308,11 +309,19 @@ fun OtpInputField(
                                 else -> pe.novatick.anitec.ui.theme.NeutralGrayDark }
                             Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal=gap/2).testTag("otp_cell_$index")
                                 .background(if(active) PrimaryGreenAccent.copy(alpha=0.05f) else Color.White,RoundedCornerShape(12.dp))
-                                .border(if(active || isError) 1.5.dp else 1.dp,color,RoundedCornerShape(12.dp)))
+                                .border(if(active || isError) 1.5.dp else 1.dp,color,RoundedCornerShape(12.dp)),
+                                contentAlignment=Alignment.Center) {
+                                editor.text.getOrNull(index)?.let { digit ->
+                                    Text(digit.toString(), style=style, maxLines=1,
+                                        modifier=Modifier.testTag("otp_digit_$index").semantics {
+                                            hideFromAccessibility()
+                                        })
+                                }
+                            }
                         }
                     }
                     // Full width native text layout, not an invisible/off-screen input.
-                    Box(Modifier.fillMaxWidth()) { innerTextField() }
+                    Box(Modifier.fillMaxWidth().alpha(0f)) { innerTextField() }
                     if(focused && enabled && editor.selection.collapsed) {
                         val insertion=editor.selection.start.coerceIn(0,editor.text.length)
                         val lane=insertion.coerceAtMost(5)

@@ -22,10 +22,12 @@ class FarmerVisitsViewModelTest {
   val vm=FarmerVisitsViewModel(f,Role.GANADERO,StandardTestDispatcher(testScheduler)){500};vm.load();assertTrue(vm.state.value.loading);advanceUntilIdle();assertEquals(listOf("v1","v2","v3","v4","v5"),vm.state.value.items!!.map{it.visit.id})
   f.items=listOf(row(1));vm.load();advanceUntilIdle();assertEquals(1,vm.state.value.items!!.size);vm.close()
  }
- @Test fun failureClearsOldDataAndEmptyIsOnlyShownAfterSuccessfulRead()=runTest{val f=Fake();val vm=FarmerVisitsViewModel(f,Role.GANADERO,StandardTestDispatcher(testScheduler)){0};vm.load();advanceUntilIdle();f.error=true;vm.load();advanceUntilIdle();assertNull(vm.state.value.items);assertNotNull(vm.state.value.error);f.error=false;f.items=emptyList();vm.load();advanceUntilIdle();assertTrue(vm.state.value.items!!.isEmpty());assertNull(vm.state.value.error);vm.close()}
+ @Test fun networkFailureKeepsLastKnownVisitsAndSuccessfulEmptyReplacesThem()=runTest{val f=Fake();val vm=FarmerVisitsViewModel(f,Role.GANADERO,StandardTestDispatcher(testScheduler)){0};vm.load();advanceUntilIdle();f.error=true;vm.load();advanceUntilIdle();assertEquals(3,vm.state.value.items!!.size);assertNotNull(vm.state.value.error);f.error=false;f.items=emptyList();vm.load();advanceUntilIdle();assertTrue(vm.state.value.items!!.isEmpty());assertNull(vm.state.value.error);vm.close()}
  @Test fun wrongRoleCannotRead()=runTest{val f=Fake();val vm=FarmerVisitsViewModel(f,Role.VETERINARIO,StandardTestDispatcher(testScheduler));vm.load();advanceUntilIdle();assertEquals(0,f.calls);assertEquals(403,vm.state.value.error!!.status);vm.close()}
- @Test fun staleCompletionAndLogoutCannotRestorePreviousAccountData()=runTest{
+ @Test fun rapidRefreshIsSingleFlightAndLateResponseCannotSurviveLogout()=runTest{
   val gate=CompletableDeferred<Unit>();val f=object:Fake(){override suspend fun upcomingVisits():List<FarmerVisit>{calls++;return if(calls==1){withContext(NonCancellable){gate.await()};listOf(row(1))}else listOf(row(2))}}
-  val vm=FarmerVisitsViewModel(f,Role.GANADERO,StandardTestDispatcher(testScheduler)){0};vm.load();runCurrent();vm.load();runCurrent();assertEquals("v2",vm.state.value.items!!.single().visit.id);vm.close();gate.complete(Unit);advanceUntilIdle();assertNull(vm.state.value.items);vm.load();advanceUntilIdle();assertEquals(2,f.calls)
+  val vm=FarmerVisitsViewModel(f,Role.GANADERO,StandardTestDispatcher(testScheduler)){0};vm.load();runCurrent()
+  repeat(8){vm.load()};runCurrent();assertTrue(vm.state.value.loading);assertEquals(1,f.calls)
+  vm.close();gate.complete(Unit);advanceUntilIdle();assertNull(vm.state.value.items);vm.load();advanceUntilIdle();assertEquals(1,f.calls)
  }
 }

@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import pe.novatick.anitec.features.auth.application.*
 import pe.novatick.anitec.features.auth.domain.*
 
 data class LoginUiState(val busy: Boolean=false, val restoring: Boolean=true, val problem: AuthProblem?=null,
-                        val notice: Notice?=null, val logoutBlocked: Boolean=false, val retryLogout: Boolean=false, val unverified: Boolean=false)
+                        val notice: Notice?=null, val logoutBlocked: Boolean=false, val retryLogout: Boolean=false,
+                        val unverified: Boolean=false, val startupProblem: AuthProblem?=null)
 enum class Notice { DEMO, RECOVERY, REMOTE_LOGOUT_FAILED, REMOTE_LOGOUT_OK, LOGOUT_INCOMPLETE, REMOTE_ONLY, VERIFIED }
 class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
     val profile=repository.profile
@@ -27,14 +29,30 @@ class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
     }
     init { restore() }
     fun restore() {
+        if (state.value.startupProblem != null) return
+        restoreSession(firstRestore)
+    }
+    fun retryStartup() {
+        if (state.value.startupProblem != null) restoreSession(initial=true)
+    }
+    private fun restoreSession(initial: Boolean) {
         if(state.value.busy) return
         val id=++action
-        val initial=firstRestore; firstRestore=false
-        state.value=state.value.copy(busy=true,restoring=initial,problem=null)
+        firstRestore=false
+        state.value=state.value.copy(busy=true,restoring=initial,problem=null,startupProblem=null)
         viewModelScope.launch {
-            try { RestoreSession(repository)() }
+            try {
+                val completed = if (initial) withTimeoutOrNull(75_000) { RestoreSession(repository)(); true }
+                    else { RestoreSession(repository)(); true }
+                if (completed == null) throw AuthFailure(AuthProblem.NETWORK)
+            }
             catch(e: CancellationException) { throw e }
-            catch(e: AuthFailure) { if(id==action) state.value=state.value.copy(problem=e.problem) }
+            catch(e: AuthFailure) {
+                if(id==action) {
+                    val startup=e.problem.takeIf { initial && it in setOf(AuthProblem.NETWORK,AuthProblem.SERVER) }
+                    state.value=state.value.copy(problem=e.problem,startupProblem=startup)
+                }
+            }
             finally { if(id==action) state.value=state.value.copy(busy=false,restoring=false) }
         }
     }

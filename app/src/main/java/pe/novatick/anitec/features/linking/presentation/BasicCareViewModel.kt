@@ -51,8 +51,9 @@ class BasicCareViewModel(
 
  internal fun readCareItems(animalId: String, attentionId: String) {
   if (!job.isActive || careItemsState.value.adding) return
-  itemsRequest?.cancel()
   val target = animalId to attentionId
+  if (careItemsState.value.target == target && itemsRequest?.isActive == true) return
+  itemsRequest?.cancel()
   val uncertain = attentionId in uncertainItems
   careItemsState.value = CareItemsState(target, LinkRead(loading = true), uncertain = uncertain)
   itemsRequest = scope.launch {
@@ -106,7 +107,7 @@ class BasicCareViewModel(
  private var detailRequest: Job? = null
 
  fun readHistory(animalId: String) {
-  if (!job.isActive) return
+  if (!job.isActive || (historyState.value.animalId == animalId && historyRequest?.isActive == true)) return
   historyRequest?.cancel()
   historyState.value = History(animalId, LinkRead(loading = true))
   historyRequest = scope.launch {
@@ -163,7 +164,7 @@ class BasicCareViewModel(
  }
 
  fun loadFarmers() {
-  if (role != Role.VETERINARIO || !selectingTarget || !canEditForm()) return
+  if (role != Role.VETERINARIO || !selectingTarget || !canEditForm() || farmersRequest?.isActive == true) return
   farmersRequest?.cancel()
   selectionState.update { it.copy(farmers = LinkRead(loading = true)) }
   farmersRequest = scope.launch {
@@ -277,7 +278,7 @@ class BasicCareViewModel(
   }
   mutable.update { it.copy(saved = null) }
  }
- fun read(id:String,animal:String){if(!job.isActive)return;val ticket=++readTicket;detailRequest?.cancel();mutable.update{it.copy(detail=null,reading=true,readError=null,readTarget=animal to id)};detailRequest=scope.launch{
+ fun read(id:String,animal:String){if(!job.isActive || (state.value.readTarget==(animal to id) && detailRequest?.isActive==true))return;val ticket=++readTicket;detailRequest?.cancel();mutable.update{it.copy(detail=null,reading=true,readError=null,readTarget=animal to id)};detailRequest=scope.launch{
   try{val result=repo.care(id,animal);ensureActive();if(ticket==readTicket)mutable.update{it.copy(detail=result,reading=false)}}
   catch(e:CancellationException){throw e}catch(e:Exception){ensureActive();if(ticket==readTicket)mutable.update{it.copy(reading=false,readError=e as? AuthFailure ?: AuthFailure(AuthProblem.INVALID_RESPONSE))}}
  }}

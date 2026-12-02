@@ -12,17 +12,22 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.*
 import pe.novatick.anitec.features.linking.domain.*
@@ -71,7 +76,7 @@ internal fun VisitRows(items: List<HomeVisit>, select: ((HomeVisit) -> Unit)?) {
 }
 @Composable fun VisitsAgendaScreen(vm:VisitsViewModel,schedule:()->Unit,select:(HomeVisit)->Unit){
  val s by vm.state.collectAsState();var picker by remember{mutableStateOf(false)}
- LaunchedEffect(vm){vm.load()}
+ LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
  if(picker)VisitDatePicker(s.day.start,{picker=false}){vm.load(VisitDay.current(it));picker=false}
  Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())){
   Box(Modifier.fillMaxWidth().height(30.dp).clip(CattleHeaderShape).background(PrimaryGreenAccent))
@@ -99,7 +104,10 @@ internal fun VisitRows(items: List<HomeVisit>, select: ((HomeVisit) -> Unit)?) {
    LsText(visitDate(s.day.start,"EEEE, d MMMM"),bold=true)
    if(s.agenda.loading)LsLoading(stringResource(R.string.lk_loading))
    s.agenda.error?.let{VisitReadError(it);LsAction(stringResource(R.string.lk_reload),{vm.load()})}
-   s.agenda.value?.let{if(it.isEmpty())VeterinaryAgendaPlaceholder(today=true,available=true) else VisitRows(it,select)}
+   s.agenda.value?.let {
+    if(it.isNotEmpty()) VisitRows(it,select)
+    else if(!s.agenda.loading && s.agenda.error==null) VeterinaryAgendaPlaceholder(today=true,available=true)
+   }
   }
  }
 }
@@ -395,12 +403,46 @@ internal fun CivilDatePicker(
  }
 }
 @Composable private fun VisitTimePicker(value:String,dismiss:()->Unit,choose:(String)->Unit){
- var hour by remember{mutableStateOf(value.take(2).ifBlank{"10"})};var minute by remember{mutableStateOf(value.takeLast(2).ifBlank{"00"})}
- val valid=(hour.toIntOrNull() ?: -1) in 0..23 && (minute.toIntOrNull() ?: -1) in 0..59
- VisitOverlay(stringResource(R.string.vis_time),dismiss,actions={TextButton(dismiss){LsText(stringResource(R.string.lk_cancel),color=PrimaryGreen)};LsAction(stringResource(R.string.vis_choose),{choose(hour.padStart(2,'0')+":"+minute.padStart(2,'0'))},Modifier.weight(1f).testTag("vis_time_choose"),primary=true,enabled=valid)}){
+ var hour by remember(value){mutableStateOf(TextFieldValue(value.substringBefore(':', "")))}
+ var minute by remember(value){mutableStateOf(TextFieldValue(value.substringAfter(':', "")))}
+ val valid=(hour.text.toIntOrNull() ?: -1) in 0..23 && (minute.text.toIntOrNull() ?: -1) in 0..59
+ VisitOverlay(stringResource(R.string.vis_time),dismiss,actions={TextButton(dismiss){LsText(stringResource(R.string.lk_cancel),color=PrimaryGreen)};LsAction(stringResource(R.string.vis_choose),{choose(hour.text.padStart(2,'0')+":"+minute.text.padStart(2,'0'))},Modifier.weight(1f).testTag("vis_time_choose"),primary=true,enabled=valid)}){
   Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-   OutlinedTextField(hour,{hour=it.filter(Char::isDigit).take(2)},Modifier.weight(1f).testTag("vis_hour"),label={LsText(stringResource(R.string.vis_hour),size=12)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),textStyle=TextStyle(fontFamily=Poppins,fontSize=20.sp),singleLine=true)
-   OutlinedTextField(minute,{minute=it.filter(Char::isDigit).take(2)},Modifier.weight(1f).testTag("vis_minute"),label={LsText(stringResource(R.string.vis_minute),size=12)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),textStyle=TextStyle(fontFamily=Poppins,fontSize=20.sp),singleLine=true)
+   VisitTimeField(hour,{hour=it},R.string.vis_hour,"HH",Modifier.weight(1f).testTag("vis_hour"))
+   VisitTimeField(minute,{minute=it},R.string.vis_minute,"MM",Modifier.weight(1f).testTag("vis_minute"))
   }
  }
+}
+
+@Composable
+private fun VisitTimeField(value: TextFieldValue, change: (TextFieldValue) -> Unit, label: Int,
+ placeholder: String, modifier: Modifier) {
+ var hadFocus by remember { mutableStateOf(false) }
+ var selectOnEntry by remember { mutableStateOf(false) }
+ OutlinedTextField(
+  value = value,
+  onValueChange = { input ->
+   val digits = input.text.filter { it in '0'..'9' }.take(2)
+   if (selectOnEntry && input.text == value.text && input.selection.collapsed) {
+    // The tap that grants focus can move the cursor after onFocusChanged selected the text.
+    change(input.copy(selection = TextRange(0, input.text.length)))
+   } else {
+    change(if (digits == input.text) input else TextFieldValue(digits, TextRange(digits.length)))
+   }
+   selectOnEntry = false
+  },
+  modifier = modifier.onFocusChanged { focus ->
+   if (focus.isFocused && !hadFocus) {
+    selectOnEntry = value.text.isNotEmpty()
+    if (selectOnEntry) change(value.copy(selection = TextRange(0, value.text.length)))
+   }
+   if (!focus.isFocused) selectOnEntry = false
+   hadFocus = focus.isFocused
+  },
+  label = { LsText(stringResource(label), size = 12) },
+  placeholder = { LsText(placeholder, size = 16, color = NeutralGrayDark) },
+  keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+  textStyle = TextStyle(fontFamily = Poppins, fontSize = 20.sp, color = NeutralDark),
+  singleLine = true,
+ )
 }

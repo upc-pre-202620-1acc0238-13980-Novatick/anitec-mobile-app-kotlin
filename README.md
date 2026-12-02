@@ -1,16 +1,16 @@
 # ANITEC · NOVATICK
 
-ANITEC es una aplicación Android del equipo NOVATICK para gestionar fincas, animales y atención veterinaria. **Kotlin v1.0.2** se conecta al **backend académico v1.0.1**, desarrollado en Spring Boot y desplegado en Render. Los datos persisten en PostgreSQL alojado en Neon. Resend entrega los correos personalizados de verificación OTP e invitación de vinculación en español e inglés.
+ANITEC es una aplicación Android del equipo NOVATICK para gestionar fincas, animales y atención veterinaria. **Kotlin v1.0.3** se conecta al **backend académico v1.0.1**, desarrollado en Spring Boot y desplegado en Render. Los datos persisten en PostgreSQL alojado en Neon. Resend entrega los correos personalizados de verificación OTP e invitación de vinculación en español e inglés.
 
 La versión permite capturas y grabaciones de pantalla con los controles de Android. Conserva la barra de estado verde, los formularios adaptables y la presentación unificada de los estados de visita. Las operaciones privadas requieren una cuenta verificada y autorización del servidor.
 
 ## Probar la APK oficial
 
-1. Solicita a NOVATICK el archivo firmado **`ANITEC-v1.0.2.apk`** del paquete de entrega universitaria. El equipo mantiene el archivo en `Entregables/TF/`. La etiqueta [v1.0.2](https://github.com/upc-pre-202620-1acc0238-13980-Novatick/anitec-mobile-app-kotlin/tree/v1.0.2) identifica el código fuente publicado.
+1. Solicita a NOVATICK el archivo firmado **`ANITEC-v1.0.3.apk`** del paquete de entrega universitaria. El equipo mantiene el archivo en `Entregables/TF/`. La etiqueta [v1.0.3](https://github.com/upc-pre-202620-1acc0238-13980-Novatick/anitec-mobile-app-kotlin/tree/v1.0.3) identifica el código fuente publicado.
 2. En un teléfono con **Android 7.0 o superior**, abre el archivo descargado e instálalo. Si Android lo solicita, concede al gestor de archivos permiso para instalar esa APK. Una instalación oficial anterior puede actualizarse con el mismo certificado y conservar sus datos.
 3. Abre **ANITEC** y usa una cuenta del entorno académico. Para crear una cuenta durante una demostración, utiliza un correo bajo tu control y completa la verificación.
 
-La APK distribuida tiene identificador `pe.novatick.anitec.tf`, versión `1.0.2` y código `4`. Puedes comprobar su integridad en Windows con `Get-FileHash .\ANITEC-v1.0.2.apk -Algorithm SHA256`. La huella esperada es `C65F3E9CB55E0FE120295356E22E0099786276A5A28E431EB5B413675C19856F`.
+La APK distribuida tiene identificador `pe.novatick.anitec.tf`, versión `1.0.3` y código `5`. Puedes comprobar su integridad en Windows con `Get-FileHash .\ANITEC-v1.0.3.apk -Algorithm SHA256`. La huella esperada es `2DCB0D14973CA5E0B9EAF347F84D02E065C4C6BBE5B7C85051FD1D6617CB1690`.
 
 ## Backend académico y contratos
 
@@ -109,3 +109,6 @@ Kotlin 2.2.10, Jetpack Compose con Material3, Navigation Compose, Retrofit, OkHt
 - **El código OTP no llega.** Comprueba el correo, spam y la disponibilidad del reenvío. Evita agotar la cuota compartida.
 - **Se intenta conectar a 10.0.2.2.** Para Render, selecciona `alpha` o instala la distribución firmada. Para esa URL local, comprueba el laboratorio y usa el emulador.
 - **Gradle no sincroniza.** Comprueba el JDK, el SDK y las licencias. Conserva las versiones del proyecto. Si Android rechaza una actualización por firma, conserva la instalación y coordina la firma correcta.
+
+
+La versión 1.0.3 incorpora las correcciones QA-001 a QA-008 para dispositivos físicos, entre ellas ajustes de navegación, del selector de hora de visitas y de la pantalla de conexión inicial.

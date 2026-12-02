@@ -46,6 +46,26 @@ class AuthAdaptiveUiTest {
         }
     }
 
+    @Test fun paintedOtpDigitsAreCenteredInAllSixCellsAtDifferentDensities() {
+        var spec by mutableStateOf(sizes.first())
+        compose.setContent {
+            PreviewViewport(spec) {
+                AniTecTheme { OtpInputField("012345") {} }
+            }
+        }
+        for (size in sizes) {
+            compose.runOnIdle { spec = size }
+            repeat(6) { index ->
+                val cell = compose.onNodeWithTag("otp_cell_$index", useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot
+                val digit = compose.onNodeWithTag("otp_digit_$index", useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot
+                assertEquals(cell.center.x, digit.center.x, 1.5f)
+                assertEquals(cell.center.y, digit.center.y, 1.5f)
+            }
+        }
+    }
+
     @Test fun welcomeActionsAndSixOtpCellsFitCompactAndWideViewports() {
         var spec by mutableStateOf(sizes.first())
         var verification by mutableStateOf(false)
