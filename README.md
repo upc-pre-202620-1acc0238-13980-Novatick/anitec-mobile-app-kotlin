@@ -64,7 +64,7 @@ adb install -r app/build/outputs/apk/alpha/app-alpha.apk
 adb shell am start -n pe.novatick.anitec.alpha.linking/pe.novatick.anitec.MainActivity
 ```
 
-En macOS o Linux usa `./gradlew`. Gradle genera `app/build/outputs/apk/release/app-release-unsigned.apk`. El responsable de distribución firma el APK con la clave aprobada y comprueba el resultado con `apksigner verify --print-certs` y SHA-256. Los binarios de entrega, credenciales y claves se gestionan fuera de Git.
+En macOS o Linux, reemplaza `.\gradlew.bat` por `./gradlew` en los comandos Gradle anteriores. Gradle genera `app/build/outputs/apk/release/app-release-unsigned.apk`. El responsable de distribución firma el APK con la clave aprobada y comprueba el resultado con `apksigner verify --print-certs` y SHA-256. Los binarios de entrega, credenciales y claves se gestionan fuera de Git.
 
 Para el laboratorio, solicita al responsable acceso al backend V20 y sus cuentas ficticias. Comprueba `http://127.0.0.1:18080/actuator/health` desde el host. `10.0.2.2` alcanza el host desde el emulador. El laboratorio y sus secretos se gestionan fuera de este repositorio. Las pruebas instrumentadas que escriben en el laboratorio se activan explícitamente, con datos autorizados.
 
