@@ -10,6 +10,8 @@ La versión permite capturas y grabaciones de pantalla con los controles de Andr
 2. En un teléfono con **Android 7.0 o superior**, abre el archivo descargado e instálalo. Si Android lo solicita, concede al gestor de archivos permiso para instalar esa APK. Una instalación oficial anterior puede actualizarse con el mismo certificado y conservar sus datos.
 3. Abre **ANITEC** y usa una cuenta del entorno académico. Para crear una cuenta durante una demostración, utiliza un correo bajo tu control y completa la verificación.
 
+Los probadores invitados también pueden aceptar el correo de Firebase App Distribution y descargar la versión **1.0.3 (5)** desde el canal interno de ANITEC. Después pueden instalarla siguiendo los pasos anteriores.
+
 La APK distribuida tiene identificador `pe.novatick.anitec.tf`, versión `1.0.3` y código `5`. Puedes comprobar su integridad en Windows con `Get-FileHash .\ANITEC-v1.0.3.apk -Algorithm SHA256`. La huella esperada es `2DCB0D14973CA5E0B9EAF347F84D02E065C4C6BBE5B7C85051FD1D6617CB1690`.
 
 ## Backend académico y contratos
