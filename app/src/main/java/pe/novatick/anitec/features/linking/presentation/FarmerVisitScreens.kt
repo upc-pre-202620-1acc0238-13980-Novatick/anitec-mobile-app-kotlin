@@ -53,6 +53,7 @@ import pe.novatick.anitec.ui.theme.*
  val source = s.items
  val now = rememberVisitClock(source.orEmpty().map { it.visit })
  source?.filter { it.visit.displayStatus(now) == VisitDisplayStatus.SCHEDULED }?.let{if(it.isEmpty()){
+  if(s.loading || s.error!=null) return@let
   Column(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
    Icon(painterResource(R.drawable.ic_calendar),null,Modifier.size(28.dp),tint=NeutralSlate)
    LsText(stringResource(R.string.fv_empty),size=12,color=NeutralSlate)
@@ -82,7 +83,7 @@ import pe.novatick.anitec.ui.theme.*
  AnimalPage(stringResource(R.string.vis_detail),back,subtitle=item?.visit?.reason,titleSize=20){
   if(s.loading)LsLoading(stringResource(R.string.lk_loading))
   s.error?.let{VisitReadError(it);LsAction(stringResource(R.string.lk_reload),vm::load)}
-  if(s.items!=null && item==null)LsNotice(stringResource(R.string.vis_missing),false)
+  if(!s.loading && s.error==null && s.items!=null && item==null)LsNotice(stringResource(R.string.vis_missing),false)
   item?.let{
    VisitDetailInformation(it.visit,it.vetName,listOfNotNull(it.visit.animal,it.animalCode.takeUnless{code->code==it.visit.animal}).joinToString(" · "),
     stringResource(if(it.visit.type=="CONTROL")R.string.fv_control else R.string.lk_visit))

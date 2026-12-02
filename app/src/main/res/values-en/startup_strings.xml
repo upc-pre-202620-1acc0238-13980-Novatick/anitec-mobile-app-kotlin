@@ -1,0 +1,10 @@
+<resources>
+    <string name="startup_title">Getting ANITEC ready</string>
+    <string name="startup_connecting">We are connecting to our server.</string>
+    <string name="startup_cold_hint">If the server was idle, connecting may take about a minute.</string>
+    <string name="startup_thanks">Thank you for your patience.</string>
+    <string name="startup_footer">ANITEC · We care for what matters</string>
+    <string name="startup_error_title">Could not connect to ANITEC</string>
+    <string name="startup_network_error">The connection could not be completed. Check your internet connection and try again.</string>
+    <string name="startup_server_error">The server is temporarily unavailable. Try again in a moment.</string>
+</resources>

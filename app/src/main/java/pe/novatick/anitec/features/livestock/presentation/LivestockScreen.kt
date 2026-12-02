@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.compose.*
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.Profile
@@ -28,7 +30,7 @@ import pe.novatick.anitec.features.linking.presentation.*
 
 @Composable fun LivestockShell(vm: LivestockViewModel,profile: Profile,onLogout: ()->Unit,linking: pe.novatick.anitec.features.linking.domain.LinkingRepository?=null) {
     val linkingVm=remember(linking,profile.id) {linking?.let {pe.novatick.anitec.features.linking.presentation.LinkingViewModel(it,profile.role)}}
-    DisposableEffect(linkingVm){linkingVm?.refresh();onDispose {linkingVm?.close()}}
+    DisposableEffect(linkingVm){onDispose {linkingVm?.close()}}
     val visits=remember(linking,profile.id){linking?.let{FarmerVisitsViewModel(it,profile.role)}}
     val care=remember(linking,profile.id){linking?.let{BasicCareViewModel(it,profile.role)}}
     val recent = remember(linking,profile.id) { linking?.takeIf { it.recentCareEnabled }?.let { RecentCareViewModel(it) } }
@@ -51,10 +53,15 @@ import pe.novatick.anitec.features.linking.presentation.*
             if(state.registering || state.mutation.busy || obs.busy) return@RancherBottomBar
             nav.navigate(when(value) { RancherTab.HOME->"home";RancherTab.CATTLE->"cattle";RancherTab.PROFILE->"profile";RancherTab.VETS->"vets" }) { launchSingleTop=true;popUpTo("home") }
         }}) { padding -> Box(Modifier.padding(padding).consumeWindowInsets(padding)) { NavHost(nav,startDestination="home") {
-            composable("home") { RancherHomeScreen(profileName=profile.name,profileInitials=livestockInitials(profile.name,profile.lastName),
+            composable("home") { home ->
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { linkingVm?.refresh() }
+                RancherHomeScreen(profileName=profile.name,profileInitials=livestockInitials(profile.name,profile.lastName),
                 livestockContent={ LivestockHomeSummary(state.capacity,onInvite={nav.navigate("invite_vet")},onRegister={vm.beginAnimal();nav.navigate("animal_register")},onRetry=vm::refreshFoundation,
                     visitsContent=visits?.let{model->{ FarmerUpcomingHome(model,{nav.navigate("farmer_visits")},selectVisit) }},
-                    recentContent=recent?.let{model->{ RecentCareHome(model,{model.refresh();nav.navigate("recent_care")},openRecent) }}) {nav.navigate("cattle")} }) }
+                    recentContent=recent?.let{model->{ RecentCareHome(model,{model.refresh();nav.navigate("recent_care")},openRecent) }}) {
+                        if (nav.currentBackStackEntry == home && home.lifecycle.currentState == Lifecycle.State.RESUMED)
+                            nav.navigate("cattle") { launchSingleTop = true }
+                    } }) }
             composable("recent_care") { recent?.let { RecentCareScreen(it,{nav.popBackStack()},openRecent) } }
             composable("farmer_visits"){visits?.let{FarmerUpcomingScreen(it,{nav.popBackStack()},selectVisit)}}
             composable("farmer_visit/{id}"){route->visits?.let{FarmerVisitDetailScreen(it,route.arguments?.getString("id").orEmpty()){nav.popBackStack()}}}
@@ -150,6 +157,7 @@ import pe.novatick.anitec.features.linking.presentation.*
 }
 @Composable private fun Choice(label: String,tag: String,choices: List<Pair<String,String?>>,onSelect: (String?)->Unit) {
     var expanded by remember {mutableStateOf(false)}
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { expanded = false }
     Box {OutlinedButton(onClick={expanded=true},modifier=Modifier.heightIn(min=44.dp).testTag(tag),shape=RoundedCornerShape(14.dp),
         border=BorderStroke(1.dp,LivestockVisuals.Border),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
         colors=ButtonDefaults.outlinedButtonColors(containerColor=LivestockVisuals.Pale,contentColor=PrimaryGreen)) {
@@ -159,7 +167,7 @@ import pe.novatick.anitec.features.linking.presentation.*
             Icon(painterResource(R.drawable.ls_chevron_official),null,tint=PrimaryGreen,modifier=Modifier.requiredSize(8.25.dp,14.5.dp).rotate(90f))
         }
     }
-        DropdownMenu(expanded,onDismissRequest={expanded=false}) { choices.forEach { (text,id) ->
+        DropdownMenu(expanded,onDismissRequest={expanded=false},containerColor=Color.White) { choices.forEach { (text,id) ->
             DropdownMenuItem(text={LsText(text)},onClick={expanded=false;onSelect(id)})
         } }
     }

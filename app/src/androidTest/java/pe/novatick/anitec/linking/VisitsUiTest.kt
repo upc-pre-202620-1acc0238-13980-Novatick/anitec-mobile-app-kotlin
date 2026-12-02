@@ -56,6 +56,26 @@ class VisitsUiTest {
   if(target!=null){compose.onNodeWithText("Inicio",substring=false).performClick();compose.onNodeWithTag("home_visit_count",useUnmergedTree=true).assertTextContains(if(pe.novatick.anitec.features.linking.domain.VisitDay.current().contains(target.timeInMillis))"1" else "0")}
  }
  @Test fun spanishHomeFormPersistsIntoAgendaAndDetail()=fullForm("es")
+ @Test fun timePickerStartsEmptyAndFocusSelectsRealValueForReplacement(){
+  open("es")
+  compose.onNodeWithTag("home_schedule_unavailable").performScrollTo().performClick()
+  val field=compose.onNodeWithTag("vis_time")
+  field.performScrollTo().performClick()
+  val hour=compose.onNodeWithTag("vis_hour")
+  val minute=compose.onNodeWithTag("vis_minute")
+  val choose=compose.onNodeWithTag("vis_time_choose")
+  choose.assertIsNotEnabled()
+  hour.performTextReplacement("24");minute.performTextReplacement("30")
+  choose.assertIsNotEnabled()
+  hour.performTextReplacement("15");minute.performTextReplacement("60")
+  choose.assertIsNotEnabled()
+  minute.performTextReplacement("45")
+  choose.assertIsEnabled().performClick()
+  field.performScrollTo().performClick()
+  hour.performClick().performTextInput("23")
+  hour.assertTextContains("23")
+  choose.assertIsEnabled()
+ }
  @Test fun englishUsesSameCompleteFlow()=fullForm("en")
  @Test fun contextualModalHasNoSelectorsAndCancelNeverPosts(){
   open();compose.onNodeWithText("Ganaderos",substring=false).performClick();compose.onNodeWithText("Luis Martínez").performScrollTo().performClick()

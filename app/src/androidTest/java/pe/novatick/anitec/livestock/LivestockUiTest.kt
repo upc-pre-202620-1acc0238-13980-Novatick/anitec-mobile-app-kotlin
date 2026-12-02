@@ -1,4 +1,5 @@
 package pe.novatick.anitec.livestock
+import android.view.KeyEvent
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -29,6 +30,31 @@ class LivestockUiTest {
     private fun screen(fake: Fake) {
         compose.setContent { AniTecTheme {RancherMainContainer(livestock=fake,profile=Profile("owner","test@example.invalid","Test","User",Role.GANADERO))} }
         compose.onNodeWithText("Ganado").performClick()
+    }
+    @Test fun openingInventoryTwiceAndLeavingDoesNotKeepFarmPopupOrDuplicateDestination() {
+        compose.setContent {
+            AniTecTheme {
+                RancherMainContainer(livestock=Fake("Controlled farm"),
+                    profile=Profile("owner","qa@example.invalid","QA","Farmer",Role.GANADERO))
+            }
+        }
+        val card=compose.onNodeWithTag("home_inventory_active")
+        val filter=compose.onNodeWithTag("farm_filter")
+        repeat(2) {
+            card.performScrollTo().performTouchInput { doubleClick() }
+            filter.performScrollTo().performClick()
+            compose.onNodeWithText("Controlled farm").assertIsDisplayed()
+            sendBack()
+            compose.onNodeWithText("Controlled farm").assertDoesNotExist()
+            sendBack()
+            card.assertIsDisplayed()
+            filter.assertDoesNotExist()
+        }
+    }
+    private fun sendBack() {
+        val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        assertTrue(automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK), true))
+        assertTrue(automation.injectInputEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK), true))
     }
     @Test fun farmModalCancelDoesNotWriteAndRealSpeciesFilterUsesUuid() {
         val fake=Fake("Farm A");screen(fake)
