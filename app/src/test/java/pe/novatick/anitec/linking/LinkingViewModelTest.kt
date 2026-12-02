@@ -71,4 +71,34 @@ class LinkingViewModelTest {
   val vm=LinkingViewModel(f,Role.VETERINARIO,StandardTestDispatcher(testScheduler));vm.readToday(VisitDay(0,1));runCurrent();vm.readToday(VisitDay(1,2));runCurrent();gate.complete(Unit);advanceUntilIdle();assertEquals(1L,vm.state.value.today.value!!.single().time);vm.close();assertEquals(LinkingState(),vm.state.value)
  }
 
+ @Test fun repeatedRefreshCoalescesAndAcceptanceRefreshesWithoutSuccessBanner()=runTest {
+  val gate=CompletableDeferred<Unit>()
+  var reads=0
+  var accepted=false
+  val repo=object:Fake() {
+   override suspend fun farmers():List<LinkedFarmer>{
+    reads++
+    val snapshot=accepted
+    if (reads==1) gate.await()
+    return if (snapshot) listOf(LinkedFarmer("f","QA",1,emptyList())) else emptyList()
+   }
+   override suspend fun respond(id:String,accept:Boolean):Invitation {
+    accepted=accept
+    return super.respond(id,accept)
+   }
+  }
+  val vm=LinkingViewModel(repo,Role.VETERINARIO,StandardTestDispatcher(testScheduler))
+  vm.refresh();runCurrent()
+  repeat(8){vm.refresh()}
+  vm.respond("id",true);runCurrent()
+  assertEquals(1,reads)
+  assertNull(vm.state.value.notice)
+  gate.complete(Unit);advanceUntilIdle()
+  assertEquals(2,reads)
+  assertEquals("f",vm.state.value.farmers.value!!.single().id)
+  assertFalse(vm.state.value.refreshing)
+  assertNull(vm.state.value.notice)
+  vm.close()
+ }
+
 }

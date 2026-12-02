@@ -31,21 +31,31 @@ class VisitsViewModel(private val repo:LinkingRepository,private val role:Role,d
  private var agendaTicket=0L;private var formTicket=0L;private var animalTicket=0L;private var detailTicket=0L
  fun close(){job.cancel();mutable.value=VisitsState()}
  private fun allowed()=job.isActive && role==Role.VETERINARIO
- fun focusDay(day:VisitDay){if(allowed()){agendaTicket++;mutable.update{it.copy(day=day,agenda=LinkRead())}}}
+ private var agendaRequest: Job? = null
+ private var detailRequest: Job? = null
+ fun focusDay(day:VisitDay){if(allowed()){agendaTicket++;agendaRequest?.cancel();mutable.update{it.copy(day=day,agenda=LinkRead())}}}
  private suspend fun <T> read(call:suspend()->T):LinkRead<T> = try{LinkRead(value=call())}catch(e:CancellationException){throw e}catch(e:AuthFailure){LinkRead(error=e)}catch(_:Exception){LinkRead(error=AuthFailure(AuthProblem.INVALID_RESPONSE))}
- fun load(day:VisitDay=state.value.day){if(!allowed())return;val ticket=++agendaTicket;mutable.update{it.copy(day=day,agenda=LinkRead(loading=true))};scope.launch{
-  val result=read{repo.todayVisits(day)};ensureActive();if(ticket==agendaTicket)mutable.update{it.copy(agenda=result)}
+ fun load(day:VisitDay=state.value.day){if(!allowed() || (state.value.day==day && state.value.agenda.loading))return;val ticket=++agendaTicket
+  val previous=state.value.agenda.takeIf { state.value.day==day } ?: LinkRead()
+  agendaRequest?.cancel()
+  mutable.update{it.copy(day=day,agenda=previous.copy(loading=true,error=null))};agendaRequest=scope.launch{
+  val result=read{repo.todayVisits(day)};ensureActive();if(ticket==agendaTicket)mutable.update{it.copy(agenda=result.retaining(previous))}
  }}
  fun select(visit: HomeVisit) {
   if (!allowed()) return
   detailTicket++
+  detailRequest?.cancel()
+  detailTarget = null
   mutable.update { it.copy(detail = visit, detailError = null, detailLoading = false, detailVerified = false) }
  }
- fun loadDetail(id: String, day: VisitDay) {
-  if (!allowed()) return
+ private var detailTarget: Pair<String, VisitDay>? = null
+ fun loadDetail(id: String, day: VisitDay, invalidate: Boolean = false) {
+  if (!allowed() || (!invalidate && detailTarget == (id to day) && state.value.detailLoading)) return
+  detailTarget = id to day
   val ticket = ++detailTicket
+  detailRequest?.cancel()
   mutable.update { it.copy(detail = null, detailLoading = true, detailError = null, detailVerified = false) }
-  scope.launch {
+  detailRequest=scope.launch {
    val result = read { repo.todayVisits(day) }
    ensureActive()
    if (ticket != detailTicket) return@launch
@@ -62,8 +72,9 @@ class VisitsViewModel(private val repo:LinkingRepository,private val role:Role,d
  fun careRecorded(visit: HomeVisit) {
   if (!allowed()) return
   mutable.update { it.copy(revision = it.revision + 1) }
+  focusDay(state.value.day)
   load(state.value.day)
-  loadDetail(visit.id, VisitDay.current(visit.time))
+  loadDetail(visit.id, VisitDay.current(visit.time), invalidate = true)
  }
  internal fun canReschedule(state: VisitsState = mutable.value, instant: Long = now()): Boolean =
   allowed() && state.detailVerified && state.detail?.let {
@@ -146,18 +157,22 @@ class VisitsViewModel(private val repo:LinkingRepository,private val role:Role,d
 
  private fun confirmReschedule(visit: HomeVisit) {
   detailTicket++
+  detailRequest?.cancel()
   mutable.update { it.copy(
    detail = visit, detailLoading = false, detailError = null, detailVerified = true,
    revision = it.revision + 1, reschedule = VisitRescheduleState(confirmed = visit),
   ) }
-  load(VisitDay.current(visit.time, zone()))
+  val day=VisitDay.current(visit.time, zone())
+  focusDay(day)
+  load(day)
  }
- fun begin(owner:String?=null,animal:String?=null){if(!allowed() || state.value.form.busy || state.value.form.uncertain)return
+ fun begin(owner:String?=null,animal:String?=null){if(!allowed() || state.value.form.busy || state.value.form.uncertain ||
+  (state.value.form.owner==owner && state.value.form.animal==animal && state.value.form.farmers.loading))return
   val ticket=++formTicket;animalTicket++;mutable.update{it.copy(form=VisitFormState(owner=owner,animal=animal,fixed=owner!=null && animal!=null,farmers=LinkRead(loading=true)))}
   scope.launch{val result=read{repo.farmers()};ensureActive();if(ticket==formTicket){mutable.update{it.copy(form=it.form.copy(farmers=result))};if(owner!=null)chooseOwner(owner,animal)}}
  }
  fun chooseOwner(owner:String,selectedAnimal:String?=null){if(!allowed() || state.value.form.busy || state.value.form.uncertain)return
-  val current=state.value.form;if(current.farmers.value?.none{it.id==owner}!=false)return
+  val current=state.value.form;if(current.farmers.value?.none{it.id==owner}!=false || (current.owner==owner && current.animals.loading))return
   val form=formTicket;val ticket=++animalTicket
   mutable.update{it.copy(form=it.form.copy(owner=owner,animal=selectedAnimal,animals=LinkRead(loading=true),error=null))}
   scope.launch{val result=read{repo.animals(owner).content};ensureActive();if(form==formTicket && ticket==animalTicket)mutable.update{

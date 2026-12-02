@@ -10,6 +10,41 @@ import pe.novatick.anitec.features.auth.presentation.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
+    @Test fun slowRestoreTimesOutAndOnlyExplicitRetryResumesWithRecoveredIdentity()=runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            var attempts=0
+            val identity=Profile("qa","qa@example.invalid","QA","Local",Role.GANADERO)
+            val repository=object:AuthRepository {
+                override val profile=MutableStateFlow<Profile?>(null)
+                override suspend fun restore() {
+                    attempts++
+                    when(attempts) {
+                        1 -> awaitCancellation()
+                        2 -> throw AuthFailure(AuthProblem.SERVER,503)
+                        else -> profile.value=identity
+                    }
+                }
+                override suspend fun refresh() = Unit
+                override suspend fun login(email:String,password:String,remember:Boolean) = Unit
+                override fun logoutLocally():suspend ()->LogoutResult = error("unused")
+            }
+            val vm=AuthViewModel(repository)
+            runCurrent()
+            assertTrue(vm.uiState.value.restoring)
+            advanceTimeBy(75_000);runCurrent()
+            assertEquals(AuthProblem.NETWORK,vm.uiState.value.startupProblem)
+            vm.restore();runCurrent()
+            assertEquals(1,attempts)
+            vm.retryStartup();vm.retryStartup();runCurrent()
+            assertEquals(2,attempts)
+            assertEquals(AuthProblem.SERVER,vm.uiState.value.startupProblem)
+            vm.retryStartup();advanceUntilIdle()
+            assertEquals(identity,vm.profile.value)
+            assertNull(vm.uiState.value.startupProblem)
+            assertFalse(vm.uiState.value.restoring)
+        } finally { Dispatchers.resetMain() }
+    }
     @Test fun duplicateLoginIsSuppressedAndLateCompletionCannotReplaceLogoutNotice()=runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {

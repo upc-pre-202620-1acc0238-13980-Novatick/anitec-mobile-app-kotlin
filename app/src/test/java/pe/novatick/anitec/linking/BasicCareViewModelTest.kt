@@ -344,4 +344,36 @@ class BasicCareViewModelTest {
   assertTrue(vm.full.value.rows.isEmpty())
  }
 
+ @Test fun recentCareResumeCoalescesPendingReadsAndKeepsDataOnTransientFailure()=runTest {
+  val oldRead=CompletableDeferred<Unit>()
+  val entry=RecentCare("animal","Luna QA",CareSummary("care","Control","QA Vet","2026-11-30","Observar"))
+  var reads=0
+  var offline=false
+  val repository=object:Fake() {
+   override val recentCareEnabled=true
+   override suspend fun recentCare(page:Int,size:Int):RecentCarePage {
+    reads++
+    if (reads==1) {
+     oldRead.await()
+     return RecentCarePage(emptyList(),false)
+    }
+    if (offline) throw AuthFailure(AuthProblem.NETWORK)
+    return RecentCarePage(listOf(entry),false)
+   }
+  }
+  val vm=RecentCareViewModel(repository,StandardTestDispatcher(testScheduler))
+  vm.resumed();runCurrent()
+  repeat(4){vm.resumed()}
+  assertEquals(1,reads)
+  oldRead.complete(Unit);advanceUntilIdle()
+  assertEquals(2,reads)
+  assertEquals(listOf(entry),vm.preview.value.rows)
+  offline=true
+  vm.preview();assertEquals(listOf(entry),vm.preview.value.rows)
+  advanceUntilIdle()
+  assertEquals(AuthProblem.NETWORK,vm.preview.value.error?.problem)
+  assertEquals(listOf(entry),vm.preview.value.rows)
+  vm.close()
+ }
+
 }

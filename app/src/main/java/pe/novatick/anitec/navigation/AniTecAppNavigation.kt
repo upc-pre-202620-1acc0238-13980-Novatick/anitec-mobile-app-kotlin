@@ -2,7 +2,6 @@ package pe.novatick.anitec.navigation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,8 +54,8 @@ fun AniTecAppNavigation(vm: AuthViewModel,registration: RegistrationViewModel?=n
                     }
                 }
             }
-        } else if(state.restoring) {
-            Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
+        } else if(state.restoring || state.startupProblem!=null) {
+            StartupConnectionScreen(state.startupProblem,vm::retryStartup)
         } else {
             val nav=rememberNavController()
             val regState=registration?.uiState?.collectAsState()?.value

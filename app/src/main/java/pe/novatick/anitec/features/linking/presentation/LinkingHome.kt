@@ -11,6 +11,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import pe.novatick.anitec.R
 import pe.novatick.anitec.features.auth.domain.Profile
 import pe.novatick.anitec.features.linking.domain.VisitDay
@@ -22,7 +26,13 @@ import pe.novatick.anitec.ui.theme.*
 /** Figma 104:3913; veterinary home and available shortcuts. */
 @Composable fun VeterinaryHome(vm: LinkingViewModel,profile: Profile,farmers: ()->Unit,invitations: ()->Unit,account: ()->Unit,onSchedule:(()->Unit)?=null,onAgenda:(()->Unit)?=null,onVisit:((pe.novatick.anitec.features.linking.domain.HomeVisit)->Unit)?=null,revision:Long=0,onRegisterCare:(()->Unit)?=null) {
  val s by vm.state.collectAsState()
- LaunchedEffect(vm,revision){while(true){vm.readToday();val now=System.currentTimeMillis();delay((VisitDay.current(now).end-now).coerceAtLeast(1000))}}
+ LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
+ val lifecycle = LocalLifecycleOwner.current.lifecycle
+ LaunchedEffect(lifecycle,vm,revision){
+  lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+   while(true){vm.readToday();val now=System.currentTimeMillis();delay((VisitDay.current(now).end-now).coerceAtLeast(1000))}
+  }
+ }
  Column(Modifier.fillMaxSize().background(Color.White).verticalScroll(rememberScrollState())) {
   Column(Modifier.fillMaxWidth().clip(RancherHeaderShape).background(PrimaryGreenAccent).padding(horizontal=28.dp,vertical=30.dp)) {
    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {

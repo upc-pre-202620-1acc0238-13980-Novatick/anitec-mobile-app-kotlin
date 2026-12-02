@@ -1,4 +1,8 @@
 package pe.novatick.anitec.livestock
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -29,6 +33,38 @@ class LivestockUiTest {
     private fun screen(fake: Fake) {
         compose.setContent { AniTecTheme {RancherMainContainer(livestock=fake,profile=Profile("owner","test@example.invalid","Test","User",Role.GANADERO))} }
         compose.onNodeWithText("Ganado").performClick()
+    }
+    @Test fun openingInventoryTwiceAndLeavingDoesNotKeepFarmPopupOrDuplicateDestination() {
+        compose.setContent {
+            AniTecTheme {
+                RancherMainContainer(livestock=Fake("Controlled farm"),
+                    profile=Profile("owner","qa@example.invalid","QA","Farmer",Role.GANADERO))
+            }
+        }
+        val card=compose.onNodeWithTag("home_inventory_active")
+        val filter=compose.onNodeWithTag("farm_filter")
+        repeat(2) {
+            card.performScrollTo().performTouchInput { doubleClick() }
+            compose.onNodeWithText("Controlled farm").assertDoesNotExist()
+            filter.performScrollTo().performClick()
+            compose.onNodeWithText("Controlled farm").assertIsDisplayed()
+            sendBack()
+            compose.onNodeWithText("Controlled farm").assertDoesNotExist()
+            sendBack()
+            card.assertIsDisplayed()
+            filter.assertDoesNotExist()
+        }
+    }
+    private fun sendBack() {
+        val automation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val event = KeyEvent(
+                downTime, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0, 0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD
+            )
+            assertTrue("Back event was not dispatched: $action", automation.injectInputEvent(event, true))
+        }
     }
     @Test fun farmModalCancelDoesNotWriteAndRealSpeciesFilterUsesUuid() {
         val fake=Fake("Farm A");screen(fake)

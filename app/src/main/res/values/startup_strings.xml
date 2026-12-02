@@ -1,0 +1,10 @@
+<resources>
+    <string name="startup_title">Preparando ANITEC</string>
+    <string name="startup_connecting">Estamos estableciendo la conexión con nuestro servidor.</string>
+    <string name="startup_cold_hint">Si el servidor estaba en reposo, la conexión puede tardar alrededor de un minuto.</string>
+    <string name="startup_thanks">Gracias por tu paciencia.</string>
+    <string name="startup_footer">ANITEC · Cuidamos lo que importa</string>
+    <string name="startup_error_title">No pudimos conectar con ANITEC</string>
+    <string name="startup_network_error">No se pudo completar la conexión. Comprueba tu acceso a Internet y vuelve a intentarlo.</string>
+    <string name="startup_server_error">El servidor no está disponible en este momento. Vuelve a intentarlo en unos instantes.</string>
+</resources>

@@ -42,30 +42,31 @@ import pe.novatick.anitec.ui.theme.*
  }
  LsNotice(stringResource(res),true)
 }
-@Composable private fun LinkFeedback(s: LinkingState,vm: LinkingViewModel){
+@Composable private fun LinkFeedback(s: LinkingState,vm: LinkingViewModel,showReceipt: Boolean=false){
  s.error?.let {LinkError(it)}
  if(s.uncertain){LsNotice(stringResource(R.string.lk_uncertain),true);TextButton(onClick=vm::acknowledgeUncertain,enabled=!s.busy){LsText(stringResource(R.string.lk_ack),size=11,color=PrimaryGreen)}}
- s.notice?.takeIf {it !in listOf("accepted","rejected","revoked")}?.let {val res=when(it){"sent"->R.string.lk_sent;"unconfirmed"->R.string.lk_unconfirmed;"accepted"->R.string.lk_accepted;"rejected"->R.string.lk_rejected;else->R.string.lk_revoked};LsNotice(stringResource(res))}
+ if(showReceipt && s.notice=="sent")LsNotice(stringResource(R.string.lk_sent))
+ if(s.notice=="unconfirmed")LsNotice(stringResource(R.string.lk_unconfirmed))
  val snackbar=remember {SnackbarHostState()}
  val notice=s.notice
- val message=when(notice){"accepted"->stringResource(R.string.lk_accepted);"rejected"->stringResource(R.string.lk_rejected);"revoked"->stringResource(R.string.lk_revoked);else->null}
+ val message=when(notice){"rejected"->stringResource(R.string.lk_rejected);"revoked"->stringResource(R.string.lk_revoked);else->null}
  LaunchedEffect(notice){if(message!=null){snackbar.showSnackbar(message,duration=SnackbarDuration.Short);vm.consumeNotice(notice!!)}}
  SnackbarHost(snackbar)
  if(s.busy)LsLoading(stringResource(R.string.lk_loading))
 }
 @Composable private fun <T> LinkReadContent(read: LinkRead<T>,vm: LinkingViewModel,retry: ()->Unit=vm::refresh,content: @Composable (T)->Unit){
  if(read.loading)LsLoading(stringResource(R.string.lk_loading))
- read.error?.let {LinkError(it);TextButton(onClick=retry){LsText(stringResource(R.string.lk_reload),color=PrimaryGreen)}}
+ read.error?.let {LinkError(it);TextButton(onClick=retry,enabled=!read.loading){LsText(stringResource(R.string.lk_reload),color=PrimaryGreen)}}
  read.value?.let {content(it)}
 }
-@Composable private fun LinkPage(title: String,subtitle: String,onRefresh: (()->Unit)?=null,content: @Composable ColumnScope.()->Unit){
+@Composable private fun LinkPage(title: String,subtitle: String,onRefresh: (()->Unit)?=null,refreshing:Boolean=false,content: @Composable ColumnScope.()->Unit){
  Column(Modifier.fillMaxSize().background(Color.White).imePadding().verticalScroll(rememberScrollState())){
   Box(Modifier.fillMaxWidth().height(30.dp).clip(CattleHeaderShape).background(PrimaryGreenAccent))
   Column(Modifier.padding(horizontal=28.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){
     Text(title,fontFamily=Poppins,fontSize=24.sp,lineHeight=29.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,color=PrimaryGreen)
     LsText(subtitle,size=12,color=NeutralSlate)
-   };onRefresh?.let {TextButton(onClick=it,contentPadding=PaddingValues(4.dp)){LsText(stringResource(R.string.lk_reload),size=10,color=PrimaryGreen)}}}
+   };onRefresh?.let {TextButton(onClick=it,enabled=!refreshing,contentPadding=PaddingValues(4.dp)){LsText(stringResource(R.string.lk_reload),size=10,color=if(refreshing) NeutralSlate else PrimaryGreen)}}}
    content()
   }
  }
@@ -99,14 +100,14 @@ import pe.novatick.anitec.ui.theme.*
   Row(Modifier.fillMaxWidth().background(Color(0xFFF4FCF7),RoundedCornerShape(13.dp)).padding(11.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
    Icon(painterResource(R.drawable.link_shield_official),null,tint=Color.Unspecified,modifier=Modifier.size(20.dp));LsText(stringResource(R.string.lk_safety),Modifier.weight(1f),size=10,color=LivestockVisuals.Secondary)
   }
-  LinkFeedback(s,vm)
+  LinkFeedback(s,vm,showReceipt=true)
   LsAction(stringResource(R.string.lk_send),{touched=true;vm.invite(email,language)},Modifier.fillMaxWidth().testTag("link_send"),primary=true,enabled=validVetEmail(email) && !s.busy && !s.uncertain && s.sent==null)
   if(s.sent!=null) LsAction(stringResource(R.string.lk_vets),back,Modifier.fillMaxWidth())
  }
 }
 @Composable fun RancherLinksScreen(vm: LinkingViewModel,invite: ()->Unit){
  val s by vm.state.collectAsState();var remove by remember {mutableStateOf<VetLink?>(null)}
- LinkPage(stringResource(R.string.lk_vets),stringResource(R.string.lk_vets_sub),vm::refresh){
+ LinkPage(stringResource(R.string.lk_vets),stringResource(R.string.lk_vets_sub),vm::refresh,s.refreshing){
   LsAction(stringResource(R.string.lk_invite),{vm.newInvite();invite()},Modifier.fillMaxWidth(),primary=true,enabled=!s.busy,icon=R.drawable.ls_mail_official)
   LinkFeedback(s,vm)
   LsText(stringResource(R.string.lk_linked),Modifier.padding(top=4.dp),bold=true)
@@ -157,7 +158,7 @@ import pe.novatick.anitec.ui.theme.*
 }
 @Composable fun VeterinarianFarmersScreen(vm: LinkingViewModel,detail: (String)->Unit,invitations: ()->Unit){
  val s by vm.state.collectAsState();var search by remember {mutableStateOf("")}
- LinkPage(stringResource(R.string.lk_farmers),s.farmers.value?.let {pluralStringResource(R.plurals.lk_link_count,it.size,it.size)} ?: stringResource(R.string.lk_farmer_sub),vm::refresh){
+ LinkPage(stringResource(R.string.lk_farmers),s.farmers.value?.let {pluralStringResource(R.plurals.lk_link_count,it.size,it.size)} ?: stringResource(R.string.lk_farmer_sub),vm::refresh,s.refreshing){
   BasicTextField(search,{search=it},singleLine=true,textStyle=TextStyle(fontFamily=Poppins,fontSize=13.sp,color=LivestockVisuals.Ink),modifier=Modifier.fillMaxWidth().testTag("link_search"),decorationBox={editor->Row(Modifier.fillMaxWidth().heightIn(min=46.dp).background(LivestockVisuals.Pale,RoundedCornerShape(14.dp)).padding(14.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
    Icon(painterResource(R.drawable.ic_search),null,Modifier.size(20.dp),tint=NeutralSlate);Box(Modifier.weight(1f)){if(search.isEmpty())LsText(stringResource(R.string.lk_search),color=NeutralSlate);editor()}
   }})
@@ -177,7 +178,7 @@ import pe.novatick.anitec.ui.theme.*
  }
 }
 @Composable fun VeterinarianInvitationsScreen(vm: LinkingViewModel,back: ()->Unit){
- val s by vm.state.collectAsState();AnimalPage(stringResource(R.string.lk_invitations),back,busy=s.busy,subtitle=stringResource(R.string.lk_requests),actions={TextButton(onClick=vm::refresh,enabled=!s.busy){LsText(stringResource(R.string.lk_reload),size=10,color=PrimaryGreen)}}){
+ val s by vm.state.collectAsState();AnimalPage(stringResource(R.string.lk_invitations),back,busy=s.busy,subtitle=stringResource(R.string.lk_requests),actions={TextButton(onClick=vm::refresh,enabled=!s.busy && !s.refreshing){LsText(stringResource(R.string.lk_reload),size=10,color=PrimaryGreen)}}){
   LinkFeedback(s,vm);PendingCards(s,vm)
  }
 }
@@ -279,7 +280,7 @@ import pe.novatick.anitec.ui.theme.*
  val items by care.careItems.collectAsState()
  DisposableEffect(visits){onDispose{visits.close()}}
  val vs by visits.state.collectAsState()
- DisposableEffect(vm){vm.refresh();onDispose{vm.close()}}
+ DisposableEffect(vm){onDispose{vm.close()}}
  val nav=rememberNavController();val entry by nav.currentBackStackEntryAsState();val route=entry?.destination?.route
  val tab=when{route=="home" || route=="care_create"->VeterinarianTab.HOME;route=="profile"->VeterinarianTab.PROFILE;route=="agenda" || route=="schedule" || route?.startsWith("visit/")==true || route?.startsWith("visit_care/")==true->VeterinarianTab.AGENDA;else->VeterinarianTab.RANCHERS}
  val s by vm.state.collectAsState()
@@ -315,7 +316,7 @@ import pe.novatick.anitec.ui.theme.*
      care.readHistory(selectedAnimal)
      nav.popBackStack()
     }) { savedOwner, savedAnimal ->
-     vm.readAnimal(savedOwner, savedAnimal)
+     vm.readAnimal(savedOwner, savedAnimal, invalidate = true)
      nav.popBackStack()
     }
    }
@@ -342,7 +343,7 @@ import pe.novatick.anitec.ui.theme.*
      BasicCareForm(care, owner, animal, s.animal.value?.takeIf { it.id == animal },
       back = { nav.popBackStack() }, reconcile = { _, _ -> nav.popBackStack() }, editing = target,
      ) { _, _ ->
-      vm.readAnimal(owner, animal)
+      vm.readAnimal(owner, animal, invalidate = true)
       care.readHistory(animal)
       nav.popBackStack()
      }
@@ -416,7 +417,7 @@ import pe.novatick.anitec.ui.theme.*
       reconcile = { _, _ -> nav.popBackStack() }, visit = appointment,
       confirmed = { result ->
        visits.careRecorded(appointment)
-       vm.readAnimal(owner, animal)
+       vm.readAnimal(owner, animal, invalidate = true)
        nav.navigate("care/" + animal + "/" + result.id) { popUpTo("visit_care/{id}/{at}") { inclusive = true } }
       },
      ) { _, _ -> }
